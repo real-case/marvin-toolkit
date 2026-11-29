@@ -26,6 +26,16 @@ follows semver independently of the surrounding marketplace.
   skipped is `did_not_run`. Both the spec and the TAP reporter are read. Before this, every
   `node --test` failure was `unknown` and no Node project could record a proven red.
 
+## [0.40.1] — 2026-11-29
+
+### Changed
+
+- **`CLAUDE.md` is no longer read twice.** Claude Code already loads it into every session,
+  the autopilot's children included (they run with `--setting-sources project`), so the explicit
+  reads only spent tokens on a second copy. `task-start` step 1.3, the autopilot's `test-author`
+  role, and the `audit-plan`, `refactor-audit` and `readme` skills now say it is already in
+  context instead of asking to read it. The `task-start` command summary says the same.
+
 ## [0.40.0] — 2026-11-27
 
 ### Upgrade note

@@ -27,8 +27,8 @@ whose territory it falls in.
 
 ### 1. Survey, briefly
 
-Enough to choose audits, not enough to answer them. Read `CLAUDE.md`, `README.md`, the manifests,
-the CI configuration and the top-level tree. Establish: languages and runtimes, whether there is
+Enough to choose audits, not enough to answer them. `CLAUDE.md` is already in your context; read
+`README.md`, the manifests, the CI configuration and the top-level tree. Establish: languages and runtimes, whether there is
 a user interface, whether there is a database, whether there are external integrations, whether
 the repository is one project or several, and how much history exists.
 
