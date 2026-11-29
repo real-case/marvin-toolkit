@@ -129,8 +129,9 @@ Refactoring goes through the **feature flow**. There is no separate refactoring 
 
 ### 1.3 Gather codebase context
 
+`CLAUDE.md` (project conventions, architecture rules) is already in your context: Claude Code loads it into every session, the pipeline's children included. Do not read it again.
+
 Read in parallel — go beyond the obvious files, because the spec must be engineering-complete:
-- `CLAUDE.md` — project conventions, architecture rules
 - `README.md` — project overview
 - `git log --oneline -10` — recent activity
 - **Dependency manifest** — whatever the host actually uses: `package.json`, `pyproject.toml` / `requirements.txt`, `go.mod`, `Cargo.toml`, `pom.xml` / `build.gradle`, `composer.json`, `Gemfile`, `*.csproj`, `mix.exs`, `pubspec.yaml`, … and a root `Makefile`. Detect by what is present — do not assume one of a fixed five. You will **verify** the stack-compliance marker against this, not guess it.
@@ -221,7 +222,7 @@ why rather than interrogating on irrelevant ones.
 | Test environment | read | does running the new tests need seed/fixture data, a DB/staging, or credentials? Read it from the CI configuration (a headless executor has none) |
 | Cost / quota | ask | compute, API quota, or token budget this consumes (especially AI features) |
 | New-dependency licence | ask | for an EXTENSION: is the dependency's licence compatible with this repo's policy? |
-| Merge obligations | read | docs, CHANGELOG, version bump, committed build artefacts this repo requires — read them from `CLAUDE.md` or its equivalent; each becomes a `files` entry |
+| Merge obligations | read | docs, CHANGELOG, version bump, committed build artefacts this repo requires — take them from `CLAUDE.md` (already in context) or its equivalent; each becomes a `files` entry |
 | Scope boundaries | ask | what is explicitly out |
 
 ### 1.5 Allocate and open the draft

@@ -9,7 +9,7 @@ Generate or update the project's README.md based on actual codebase analysis.
 
 1. Read existing README.md (if any) — preserve custom sections, note what's outdated
 2. Detect tech stack from config files (`package.json`, `pyproject.toml`, `go.mod`, `Cargo.toml`, `Dockerfile`, etc.)
-3. Read CLAUDE.md, docs/, Makefile, docker-compose, CI configs for setup/build context
+3. Read docs/, Makefile, docker-compose, CI configs for setup/build context (CLAUDE.md is already in your context)
 4. Identify entry points, key modules, and available commands
 
 ## Template
