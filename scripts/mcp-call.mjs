@@ -73,7 +73,7 @@ try {
  * the tool it most needs to drive is `verify`: `action: "run"` shells out to the
  * project's real quality gates — the whole test suite, lint, type-check, build —
  * and takes minutes. A 15s budget made the documented way to exercise a freshly
- * built bundle (CLAUDE.md, "Manually driving a tool") unable to call that tool at
+ * built bundle (docs/reference/dev-loop.md, "Manually driving a tool") unable to call that tool at
  * all, which matters because a connected plugin server holds the bundle from
  * session start, so this driver is the only way to test a server change in-session.
  *
