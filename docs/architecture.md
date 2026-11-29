@@ -311,4 +311,4 @@ second is `gitmcp`, a remote service for GitHub repository documentation.
 
 - The [Architecture Decision Records](./adr/) hold the full decision history behind everything above.
 - [CONTRIBUTING.md](../CONTRIBUTING.md) covers local setup, the quality gates, and how to submit a change.
-- [CLAUDE.md](../CLAUDE.md) is the deep contributor reference with step-by-step recipes for adding prompts, tools, and agents.
+- [CLAUDE.md](../CLAUDE.md) holds the contributor rules and the step-by-step recipes for adding prompts, tools, and agents; the detail it links to is under [`docs/reference/`](./reference/).
