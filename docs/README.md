@@ -11,7 +11,8 @@ the key decisions were made, and where the work is heading.
 - **[Command reference](./commands.md)** lists every `/marvin:` command with a synopsis and the phrases that invoke it from chat.
 - **[Configuration](./configuration.md)** documents the `.marvin/` working directory, the `.marvin/config.json` schema, and the `MARVIN_*` environment variables.
 - **[Contributing](../CONTRIBUTING.md)** covers local setup, the quality gates every change must pass, and how to submit a PR.
-- **[CLAUDE.md](../CLAUDE.md)** is the deep contributor reference with step-by-step recipes for adding prompts, tools, and agents.
+- **[CLAUDE.md](../CLAUDE.md)** holds the contributor rules and the step-by-step recipes for adding prompts, tools, and agents.
+- **[Contributor reference](./reference/)** is the detail CLAUDE.md links to: the `.marvin/` working directory, the per-instrument and per-tool contracts, the widget layer, the development loop, and the key files.
 
 ## Decision history
 

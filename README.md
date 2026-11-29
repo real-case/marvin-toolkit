@@ -351,7 +351,7 @@ npm run verify-dist       # committed dist/ matches a fresh build
 ```
 
 See [CONTRIBUTING.md](./CONTRIBUTING.md) for the full setup and workflow, and
-[CLAUDE.md](./CLAUDE.md) for the architecture reference.
+[CLAUDE.md](./CLAUDE.md) and [`docs/reference/`](./docs/reference/) for the contributor reference.
 
 ## Security
 
