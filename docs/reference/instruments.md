@@ -11,7 +11,7 @@ commands under `commands/`, and `agents/*.md` files (all auto-loaded by Claude C
 ```
 plugins/marvin/
 ├── .claude-plugin/plugin.json        # name: "marvin"
-├── .mcp.json                         # registers server key "marvin" (+ context7, gitmcp; MARVIN_TASKS_* default to .marvin/track + .marvin/config.json)
+├── .mcp.json                         # registers server key "marvin" only (context7/gitmcp are user opt-in, ADR-0059; MARVIN_TASKS_* default to .marvin/track + .marvin/config.json)
 ├── CHANGELOG.md
 ├── skills/<command>/SKILL.md         # source of truth for prompt bodies (dir name == command)
 ├── commands/<command>.md             # short markdown slash entries

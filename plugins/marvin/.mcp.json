@@ -6,13 +6,5 @@
       "MARVIN_TASKS_DIR": "${CLAUDE_PROJECT_DIR}/.marvin/track",
       "MARVIN_TASKS_CONFIG": "${CLAUDE_PROJECT_DIR}/.marvin/config.json"
     }
-  },
-  "context7": {
-    "command": "npx",
-    "args": ["-y", "@upstash/context7-mcp@3.2.1"]
-  },
-  "gitmcp": {
-    "type": "http",
-    "url": "https://gitmcp.io/docs"
   }
 }

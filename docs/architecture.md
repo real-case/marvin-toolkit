@@ -302,10 +302,14 @@ appends one JSON line per prompt invocation and per tool call to `.marvin/usage/
 
 ## External MCP servers
 
-Alongside its own server, the plugin registers two external MCP servers in `.mcp.json`,
-both backing the research workflows and neither required for the core commands. The first
-is `context7`, which looks up current library documentation and runs through `npx`. The
-second is `gitmcp`, a remote service for GitHub repository documentation.
+The plugin's `.mcp.json` registers only its own `marvin` server. Two external
+documentation servers are opt-in: `context7`, which looks up current library documentation
+and runs through `npx`, and `gitmcp`, a remote service for GitHub repository documentation.
+Only the `marvin-researcher` agent uses them, and it falls back to web search without them.
+They stay out of the default install because they would bring untrusted third-party content
+and an outbound channel into every session
+([ADR-0059](./adr/0059-external-mcp-servers-opt-in.md)); the commands that enable them are in
+[configuration.md](./configuration.md#external-mcp-servers).
 
 ## Where to go next
 
