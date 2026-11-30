@@ -385,7 +385,7 @@ describe("ReportsView — copy chips when the clipboard is denied", () => {
       expect(chip.textContent).not.toContain("Copied"); // no false success claim
       // …and its text is selected so a manual copy lands in one gesture. The
       // selection happens in an effect AFTER the manual state renders — await
-      // it (effect scheduling lags the text assertion by a tick on node 20).
+      // it (effect scheduling can lag the text assertion by a tick).
       await waitFor(() => expect(deny.addRange).toHaveBeenCalledTimes(1));
       const range = deny.addRange.mock.calls[0][0] as Range;
       expect(

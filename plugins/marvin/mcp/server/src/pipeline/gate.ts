@@ -144,13 +144,20 @@ const SUPERVISOR_GRACE_MS = 5000;
  * control turned off` into every gate's output and a timeout left the command's tree alive.
  * Plain POSIX sh has no other way to make a process group; Node's `detached` (setsid) does.
  *
+ * The handlers are installed before the command starts. A TERM that reached the supervisor
+ * between the spawn and the handlers took the default action and ended the supervisor alone,
+ * leaving the command's group running with the supervisor's pipes, so a stop waited for the
+ * command to end on its own. Installed first, a signal that arrives while the script is still
+ * running synchronously is handled once it has spawned the command, and one that arrives earlier
+ * ends a supervisor that has started nothing.
+ *
  * The supervisor writes nothing: the command's stdout and stderr are inherited byte for byte,
  * and its exit code is passed through (128 + n for a command ended by signal n).
  */
 const SUPERVISOR = `
 const { spawn } = require("node:child_process");
 const { constants } = require("node:os");
-const child = spawn("/bin/sh", ["-c", process.argv[1]], { detached: true, stdio: "inherit" });
+let child = null;
 let stopping = false;
 const signalGroup = (sig) => { try { process.kill(-child.pid, sig); } catch {} };
 const stop = () => {
@@ -162,6 +169,7 @@ const stop = () => {
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 process.on("SIGHUP", stop);
+child = spawn("/bin/sh", ["-c", process.argv[1]], { detached: true, stdio: "inherit" });
 child.on("error", (e) => { process.stderr.write("error: " + e.message + "\\n"); process.exit(127); });
 child.on("exit", (code, signal) => {
   if (stopping) signalGroup("SIGKILL");

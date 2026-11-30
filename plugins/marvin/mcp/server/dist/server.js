@@ -44338,7 +44338,7 @@ function huntStatus(env2) {
 }
 
 // src/server.ts
-var VERSION = "0.40.0";
+var VERSION = "0.42.0";
 var env = loadEnv();
 var packRoot = packRootFromMeta(import.meta.url);
 await runPackServer({

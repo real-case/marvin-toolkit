@@ -638,7 +638,40 @@ parse against the matching `statuses` configuration.
 
 ## External MCP servers
 
-Alongside its own server, the plugin registers two external MCP servers in `.mcp.json`.
-The first is `context7`, which looks up current library documentation and runs through
-`npx`. The second is `gitmcp`, a remote service for GitHub repository documentation. Both
-back the research workflows, and neither is required for the core commands.
+The plugin registers only its own `marvin` server. Two external documentation servers
+are optional, and you add them yourself when you want the `marvin-researcher` agent to use
+them ([ADR-0060](./adr/0060-external-mcp-servers-opt-in.md)). The first is `context7`, which
+looks up current library documentation and runs through `npx`. The second is `gitmcp`, a
+remote service for GitHub repository documentation. No command depends on either.
+
+They are off by default because each one brings third-party content into the session and
+sends your queries to a third-party service, next to your private repository. That is two
+legs of the "lethal trifecta" (private data, untrusted content and an outbound channel in
+one agent), and every session would also pay their tool-definition tokens. Enable them where
+that trade is worth it.
+
+To enable them for every project, add them at user scope:
+
+```shell
+claude mcp add --scope user context7 -- npx -y @upstash/context7-mcp@3.2.1
+claude mcp add --scope user --transport http gitmcp https://gitmcp.io/docs
+```
+
+Use `--scope project` instead to write them to the repository's `.mcp.json` for the whole
+team, or `--scope local` to keep them to one checkout. The project-scope entries look like
+this:
+
+```json
+{
+  "mcpServers": {
+    "context7": { "command": "npx", "args": ["-y", "@upstash/context7-mcp@3.2.1"] },
+    "gitmcp": { "type": "http", "url": "https://gitmcp.io/docs" }
+  }
+}
+```
+
+Restart the session after adding them; `/marvin:dashboard` then lists them under MCP
+servers. To turn them off again, run `claude mcp remove context7` and `claude mcp remove gitmcp`
+with the same `--scope`. Without them, `marvin-researcher` falls back to web search and
+official documentation pages, names the missing servers in its Sources section, and rates
+its confidence from the sources it actually reached.

@@ -38,8 +38,9 @@ look at that area.
 
 ### Phase 1 — Frame the project
 
-1. Read `CLAUDE.md`, `README.md`, and the top-level config/manifest files to learn the
-   stack, the module layout, and the project's own conventions.
+1. Read `README.md` and the top-level config/manifest files, alongside the `CLAUDE.md`
+   already in your context, to learn the stack, the module layout, and the project's own
+   conventions.
 2. Build the **architecture map**: entry points, layers/modules and their intended
    responsibilities, and the intended dependency direction. Keep it to a compact
    diagram or list — it is the reference frame the findings point back at.

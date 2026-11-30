@@ -2,10 +2,10 @@
 
 | Field         | Value                                                       |
 | ------------- | ----------------------------------------------------------- |
-| Status        | **Accepted** (solo maintainer sign-off)                     |
+| Status        | **Superseded** by [ADR-0060](0060-external-mcp-servers-opt-in.md) |
 | Date          | 2026-06-21                                                  |
 | Supersedes    | —                                                           |
-| Superseded by | —                                                           |
+| Superseded by | [ADR-0060](0060-external-mcp-servers-opt-in.md) |
 | Related       | [ADR-0015](0015-verify-shell-trust-boundary.md) (trust boundary), [ADR-0014](0014-distribution-release-model.md) (distribution), `plugins/marvin/.mcp.json`, `SECURITY.md` |
 
 > Records a decision already in effect, and the supply-chain pinning policy adopted in

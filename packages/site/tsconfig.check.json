@@ -11,8 +11,8 @@
   // the flag string and caught here as TS1484.
   //
   // `include: []` is load-bearing, not tidiness. It keeps `.astro/types.d.ts` out of the program,
-  // and that file never exists on the Node-20 CI leg because scripts/build.mjs no-ops the build
-  // below Node 22.12 — a config that depended on it would pass on one leg and fail on the other.
+  // and that file never exists below Node 22.12, where scripts/build.mjs no-ops the
+  // build — a config that depended on it would pass on one leg and fail on the other.
   // Verify with: tsc -p tsconfig.check.json --listFiles | grep -c '.astro/types'  ->  0
   "extends": "./tsconfig.json",
   "compilerOptions": {

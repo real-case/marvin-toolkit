@@ -11,7 +11,8 @@ the key decisions were made, and where the work is heading.
 - **[Command reference](./commands.md)** lists every `/marvin:` command with a synopsis and the phrases that invoke it from chat.
 - **[Configuration](./configuration.md)** documents the `.marvin/` working directory, the `.marvin/config.json` schema, and the `MARVIN_*` environment variables.
 - **[Contributing](../CONTRIBUTING.md)** covers local setup, the quality gates every change must pass, and how to submit a PR.
-- **[CLAUDE.md](../CLAUDE.md)** is the deep contributor reference with step-by-step recipes for adding prompts, tools, and agents.
+- **[CLAUDE.md](../CLAUDE.md)** holds the contributor rules and the step-by-step recipes for adding prompts, tools, and agents.
+- **[Contributor reference](./reference/)** is the detail CLAUDE.md links to: the `.marvin/` working directory, the per-instrument and per-tool contracts, the widget layer, the development loop, and the key files.
 
 ## Decision history
 
@@ -37,7 +38,7 @@ still-relevant rationale is folded into ADR-0001, ADR-0013, and ADR-0018.
 | [0013](./adr/0013-self-contained-server-bundle.md) | Self-contained committed server bundle | Accepted |
 | [0014](./adr/0014-distribution-release-model.md) | Distribution and release model: git tag to GitHub Release, no npm | Accepted |
 | [0015](./adr/0015-verify-shell-trust-boundary.md) | `verify` shell-execution trust boundary | Accepted |
-| [0016](./adr/0016-bundled-external-mcp-deps.md) | Bundled external MCP dependencies (context7, gitmcp) | Accepted |
+| [0016](./adr/0016-bundled-external-mcp-deps.md) | Bundled external MCP dependencies (context7, gitmcp) | Superseded by 0060 |
 | [0017](./adr/0017-adversarial-critic-gates.md) | Adversarial critic gates in the task pipeline | Accepted |
 | [0018](./adr/0018-three-doors-instrument-taxonomy.md) | Three doors and the instrument taxonomy | Accepted |
 | [0019](./adr/0019-branching-and-pr-flow.md) | Branching model: release `main`, integration `dev`, changes via PRs | Accepted |
@@ -80,6 +81,7 @@ still-relevant rationale is folded into ADR-0001, ADR-0013, and ADR-0018.
 | [0056](./adr/0056-oracle-red-for-the-right-reason.md) | An oracle run is classified, and only "ran and failed" counts as a red | Accepted |
 | [0057](./adr/0057-subagent-model-tiers.md) | Subagents run on Opus only where their judgment is the last check | Accepted |
 | [0058](./adr/0058-autopilot-inherited-gate-failures.md) | The autopilot gate does not charge a run with failures its base already has | Accepted |
+| [0060](./adr/0060-external-mcp-servers-opt-in.md) | External documentation MCP servers are opt-in | Accepted |
 
 ## Work in progress
 

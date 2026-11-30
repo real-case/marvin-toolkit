@@ -231,7 +231,7 @@ export function renderLlmsTxt(pages: PageMeta[], catalog: Catalog, origin: URL):
  *
  * Hand-rolled rather than delegated to @astrojs/sitemap: that integration is compatible, but it
  * would add three transitive dependencies to emit five URLs, and its output is produced inside
- * `astro build`, which the Node-20 CI leg no-ops. The registry is the URL set either way.
+ * `astro build`, which no-ops below Node 22.12. The registry is the URL set either way.
  */
 export function renderSitemap(pages: PageMeta[], origin: URL): string {
   const entries = pages.map((page) =>

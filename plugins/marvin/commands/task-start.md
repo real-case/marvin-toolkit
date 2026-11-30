@@ -9,7 +9,7 @@ Begin work on a task. This is Phase 1 of the task pipeline: it routes the reques
 `/task-start` is the entry point for new work. Item 1 is where it decides; items 2–8 run only on the paths that continue to intake:
 1. Routes the request (Step 0) — hands it to the command that fits, or continues to intake
 2. Parses your input (free text, tracker reference, or file path)
-3. Gathers codebase context (reads `CLAUDE.md`, `README.md`, recent history)
+3. Gathers codebase context (`README.md`, manifests, recent history; `CLAUDE.md` is already in context)
 4. Asks domain-specific clarifying questions
 5. For features: maps affected files, generates 3–5 solution variants, helps you choose
 6. For bugs: helps establish reproduction, performs root-cause analysis, defines regression test

@@ -1,6 +1,6 @@
 // seo.test.mjs — the two SEO guards that do not need a browser (spec 013, F15).
 //
-// Everything requiring a built, served site lives in e2e/seo.spec.ts and runs on the Node-22 leg
+// Everything requiring a built, served site lives in e2e/seo.spec.ts and runs on the Node-24 leg
 // only, because scripts/build.mjs no-ops `astro build` below Node 22.12. These two assertions are
 // filesystem-and-text level, so they run on BOTH legs — which is exactly why they read pages.json
 // and README.md with readFileSync rather than importing TypeScript. Same convention as
@@ -93,8 +93,8 @@ test("the page registry and src/pages agree in both directions", () => {
 });
 
 test("llms.txt install commands match the README verbatim", () => {
-  // Read seo.ts as TEXT, not as a module: node:test cannot import TypeScript and the Node-20 leg
-  // has no transpile step. command-refs.test.mjs scans raw source the same way. The point is to
+  // Read seo.ts as TEXT, not as a module: node:test cannot import TypeScript and there is no
+  // transpile step. command-refs.test.mjs scans raw source the same way. The point is to
   // catch drift, and drift is visible in the text.
   const source = readFileSync(SEO_TS, "utf8");
   const block = source.match(/export const INSTALL_COMMANDS = \[([\s\S]*?)\] as const;/);

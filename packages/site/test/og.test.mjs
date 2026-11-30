@@ -3,7 +3,7 @@
 // Covers AC1, AC3, AC4, AC5 and AC6 without launching anything: the cards are committed PNGs and
 // their manifest is committed JSON, so every property worth asserting is readable from disk. That
 // matters for CI-leg parity — scripts/build.mjs no-ops `astro build` below Node 22.12, so anything
-// needing a built site runs on the Node-22 leg only, while node:test runs on both.
+// needing a built site runs on the Node-24 leg only, while node:test runs on both.
 //
 // WHY TEXT AND NOT PIXELS. Chromium output is platform-dependent (Playwright suffixes its own
 // snapshots by platform for exactly this reason), so CI cannot regenerate these bytes and compare.
@@ -13,7 +13,7 @@
 // artifact that code review cannot read.
 //
 // Generated data is read with readFileSync + JSON.parse, never `import` — node:test cannot import
-// TypeScript and the Node-20 leg has no transpile step, matching seo.test.mjs and catalog.test.mjs.
+// TypeScript and there is no transpile step, matching seo.test.mjs and catalog.test.mjs.
 
 import { test } from "node:test";
 import assert from "node:assert/strict";

@@ -6,6 +6,69 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.42.0] — 2026-11-30
+
+### Upgrade note
+
+- **`context7` and `gitmcp` are no longer started by the plugin** (ADR-0060). If you rely on
+  them, add them to your own Claude Code configuration after updating; the commands are under
+  Changed below. No `/marvin:` command needs them.
+
+### Changed
+
+- **The plugin no longer starts `context7` and `gitmcp`.** Its `.mcp.json` now registers only
+  the `marvin` server, so a default install adds no third-party documentation content and no
+  outbound channel to a session that already holds your repository, and sessions stop paying
+  the two servers' tool-definition tokens
+  ([ADR-0060](../../docs/adr/0060-external-mcp-servers-opt-in.md), superseding ADR-0016). Both
+  servers are now opt-in. To keep them after this update, add them to your own configuration:
+  `claude mcp add --scope user context7 -- npx -y @upstash/context7-mcp@3.2.1` and
+  `claude mcp add --scope user --transport http gitmcp https://gitmcp.io/docs`; the other
+  scopes are in `docs/configuration.md`. `marvin-researcher` treats both as optional: without
+  them it researches through web search and official pages, names the missing servers in its
+  Sources, and tells you how to enable them. No command depended on either server.
+
+## [0.41.0] — 2026-11-30
+
+### Upgrade note
+
+- **Breaking for Node.js 20 users: the plugin now needs Node.js 22 or newer.** Node 20 reached
+  end of life on 2026-04-30 and is no longer supported or tested. Check `node --version` before
+  updating; on Node 20 the bundled MCP server is not guaranteed to start. Node 24 is recommended.
+
+### Changed
+
+- **Node.js 24 is the primary target, and the runtime floor is now Node.js 22.** Node 20 reached
+  end of life on 2026-04-30, so the plugin no longer supports it: `engines` is `>=22`, the server
+  bundle targets `node22`, and CI runs on Node 22 and 24, with Node 24 as the leg that carries
+  coverage, the `dist/` and widget drift guards, Storybook and the site e2e. Node 22 stays
+  supported until its own end of life (2027-04-30). `.nvmrc` pins Node 24 for contributors, and
+  `@types/node` follows the Node 24 line so the source cannot reach for APIs newer than it.
+
+## [0.40.2] — 2026-11-30
+
+### Fixed
+
+- **A stop that lands as a gate command starts now ends it.** The gate supervisor installed its
+  TERM handler only after it had spawned the command, so a TERM arriving in between ended the
+  supervisor alone: the command's process group kept running, held the supervisor's pipes, and
+  the stop waited for the command to finish on its own. The handlers are now installed first.
+  This was also the cause of an intermittent CI failure ("the stop took 31501 ms").
+- **The crash-retry runtime test no longer races the launch wrapper.** A child counts as done
+  once its log holds the result event, which it prints before it exits, so the wrapper's `.exit`
+  file can land a moment after the wait returns. The test now waits for that file before
+  checking it.
+
+## [0.40.1] — 2026-11-29
+
+### Changed
+
+- **`CLAUDE.md` is no longer read twice.** Claude Code already loads it into every session,
+  the autopilot's children included (they run with `--setting-sources project`), so the explicit
+  reads only spent tokens on a second copy. `task-start` step 1.3, the autopilot's `test-author`
+  role, and the `audit-plan`, `refactor-audit` and `readme` skills now say it is already in
+  context instead of asking to read it. The `task-start` command summary says the same.
+
 ## [0.40.0] — 2026-11-27
 
 ### Upgrade note

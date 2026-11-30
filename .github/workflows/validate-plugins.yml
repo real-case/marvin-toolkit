@@ -17,10 +17,13 @@ concurrency:
 jobs:
   validate:
     runs-on: ubuntu-latest
+    # Node 24 (Active LTS) is the primary leg: coverage, the dist/widget drift guards,
+    # Storybook and the site e2e run on it. Node 22 (Maintenance LTS, EOL 2027-04) stays in
+    # the matrix because it is the plugin's supported runtime floor (`engines: >=22`).
     strategy:
       fail-fast: false
       matrix:
-        node: ["20", "22"]
+        node: ["22", "24"]
     steps:
       - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
 
@@ -70,21 +73,21 @@ jobs:
         run: npm run test
 
       - name: Coverage (text summary + lcov)
-        if: matrix.node == '20'
+        if: matrix.node == '24'
         run: npm run coverage
 
       - name: Verify committed dist/ is in sync with source
-        if: matrix.node == '20'
+        if: matrix.node == '24'
         run: node scripts/verify-dist.mjs
 
       - name: Verify committed widget HTML is in sync + self-contained
-        if: matrix.node == '20'
+        if: matrix.node == '24'
         # Builds @marvin-toolkit/mcp-shared then @marvin-toolkit/widgets, then
         # hash-compares the committed plugins/marvin/widgets/*.html (ADR-0024).
         run: node scripts/verify-widgets.mjs
 
       - name: Storybook interaction tests (test-storybook)
-        if: matrix.node == '20'
+        if: matrix.node == '24'
         run: |
           npx --yes playwright install --with-deps chromium
           npm run build-storybook --silent -w @marvin-toolkit/widgets
@@ -93,10 +96,10 @@ jobs:
             "npx --yes wait-on tcp:127.0.0.1:6006 && npm run test-storybook -w @marvin-toolkit/widgets"
 
       - name: Site e2e (Playwright)
-        if: matrix.node == '22'
-        # Astro 7 requires Node >=22.12, so the site build + e2e run only on the Node-22 leg
-        # (the Node-20 leg no-ops the site build via packages/site/scripts/build.mjs). The
-        # webServer runs `astro preview`, so the site is built first.
+        if: matrix.node == '24'
+        # The site build + e2e run once, on the primary Node-24 leg; the Node-22 leg still
+        # builds the site through `npm run build` (Astro 7 needs Node >=22.12, which every
+        # current 22.x meets). The webServer runs `astro preview`, so the site is built first.
         run: |
           npm run build -w @marvin-toolkit/site
           npx --yes playwright install --with-deps chromium
@@ -130,7 +133,7 @@ jobs:
         run: node scripts/smoke-commands.mjs
 
       - name: Run claude plugin validate (if available)
-        if: matrix.node == '20'
+        if: matrix.node == '24'
         continue-on-error: true
         run: |
           if command -v claude &> /dev/null; then

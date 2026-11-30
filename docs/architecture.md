@@ -24,7 +24,7 @@ Code on `/plugin install`:
 - **Agents** under `agents/*.md` are Claude Code subagents with constrained tool access.
 - **Hooks** under `hooks/` are the one exception to "auto-loaded and then inert": two blocking `PreToolUse` guards that the host runs before every `Bash` tool call, armed from the moment the plugin is present. They can refuse a call, and the [configuration reference](./configuration.md#hooks) states what they block and how to turn them off.
 
-The server itself is a TypeScript MCP server that targets Node.js 20 or later. It is
+The server itself is a TypeScript MCP server that targets Node.js 22 or later. It is
 bundled with `tsup` into a single self-contained `dist/server.js` that is committed to
 the repository, so installation never runs a build step. The ten widgets are a
 separate browser workspace built to committed, self-contained HTML.
@@ -302,13 +302,17 @@ appends one JSON line per prompt invocation and per tool call to `.marvin/usage/
 
 ## External MCP servers
 
-Alongside its own server, the plugin registers two external MCP servers in `.mcp.json`,
-both backing the research workflows and neither required for the core commands. The first
-is `context7`, which looks up current library documentation and runs through `npx`. The
-second is `gitmcp`, a remote service for GitHub repository documentation.
+The plugin's `.mcp.json` registers only its own `marvin` server. Two external
+documentation servers are opt-in: `context7`, which looks up current library documentation
+and runs through `npx`, and `gitmcp`, a remote service for GitHub repository documentation.
+Only the `marvin-researcher` agent uses them, and it falls back to web search without them.
+They stay out of the default install because they would bring untrusted third-party content
+and an outbound channel into every session
+([ADR-0060](./adr/0060-external-mcp-servers-opt-in.md)); the commands that enable them are in
+[configuration.md](./configuration.md#external-mcp-servers).
 
 ## Where to go next
 
 - The [Architecture Decision Records](./adr/) hold the full decision history behind everything above.
 - [CONTRIBUTING.md](../CONTRIBUTING.md) covers local setup, the quality gates, and how to submit a change.
-- [CLAUDE.md](../CLAUDE.md) is the deep contributor reference with step-by-step recipes for adding prompts, tools, and agents.
+- [CLAUDE.md](../CLAUDE.md) holds the contributor rules and the step-by-step recipes for adding prompts, tools, and agents; the detail it links to is under [`docs/reference/`](./reference/).
