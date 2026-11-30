@@ -29393,18 +29393,69 @@ var DEFAULT_ALLOWED_DOMAINS = [
   "api.github.com",
   "registry.npmjs.org"
 ];
-var DEFAULT_ALLOW_WRITE = ["~/.npm"];
+var DEFAULT_DENY_READ = [
+  "~/.ssh",
+  "~/.aws",
+  "~/.azure",
+  "~/.config/gcloud",
+  "~/.gnupg",
+  "~/.kube",
+  "~/.docker",
+  "~/.netrc",
+  "~/.npmrc",
+  "~/.yarnrc.yml",
+  "~/.pypirc",
+  "~/.git-credentials",
+  "~/.claude",
+  "~/.claude.json"
+];
 var DOMAIN = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/i;
 function domainProblem(domain) {
   if (domain === "*") return "a bare * allows every host";
   if (!DOMAIN.test(domain)) return "expected host, *.host or host:port";
+  if (domain.startsWith("*.")) {
+    const labels = domain.slice(2).replace(/:\d+$/, "").split(".");
+    if (labels.length < 2) return "a wildcard over a whole top-level domain allows almost any host";
+  }
   return null;
 }
+var NEVER_WRITE = [
+  "~/.ssh",
+  "~/.aws",
+  "~/.gnupg",
+  "~/.config",
+  "~/.local/bin",
+  "~/.claude",
+  "~/.claude.json",
+  "~/.gitconfig",
+  "~/.npmrc",
+  "~/.bashrc",
+  "~/.bash_profile",
+  "~/.bash_login",
+  "~/.profile",
+  "~/.zshrc",
+  "~/.zshenv",
+  "~/.zprofile",
+  "~/.zlogin",
+  "~/bin"
+];
+var HOME_ROOT = /^\/(root|home|Users)(\/[^/]+)?$/;
+var normal = (p) => posix.normalize(p).replace(/\/+$/, "") || "/";
+var covers = (outer, inner) => inner === outer || inner.startsWith(`${outer}/`);
 function writePathProblem(path) {
   if (/[\n\0]/.test(path)) return "contains a newline or NUL";
   if (!path.startsWith("/") && !path.startsWith("~/")) return "must be absolute or start with ~/";
-  if (path === "/" || path === "~/" || path === "~")
-    return "would open the whole filesystem or home";
+  const p = normal(path);
+  if (p === "/" || p === "~") return "would open the whole filesystem or home";
+  if (HOME_ROOT.test(p)) return "would open a whole home directory";
+  for (const bad of NEVER_WRITE) {
+    if (covers(bad, p) || covers(p, bad)) return `would let a child write ${bad}`;
+  }
+  return null;
+}
+function readPathProblem(path) {
+  if (/[\n\0]/.test(path)) return "contains a newline or NUL";
+  if (!path.startsWith("/") && !path.startsWith("~/")) return "must be absolute or start with ~/";
   return null;
 }
 
@@ -29625,14 +29676,18 @@ var PipelineConfig = external_exports.object({
   }).default(["git", "npm run", "npm ci", "npx --no"]),
   /**
    * Claude Code's OS sandbox around every child's Bash commands (ADR-0061): writes confined to
-   * the worktree plus `allow_write`, network confined to `allowed_domains`. Fails closed.
+   * the worktree, git's paths, a per-run npm cache and `allow_write`; reads kept from `deny_read`;
+   * network confined to `allowed_domains`. Fails closed.
    */
   child_sandbox: external_exports.object({
     enabled: external_exports.boolean().default(true),
     allowed_domains: listOf("allowed_domains", domainProblem).default([
       ...DEFAULT_ALLOWED_DOMAINS
     ]),
-    allow_write: listOf("allow_write", writePathProblem).default([...DEFAULT_ALLOW_WRITE]),
+    /** Paths outside the worktree a child may write; the engine adds git's and the npm cache. */
+    allow_write: listOf("allow_write", writePathProblem).default([]),
+    /** Paths a child may not read: credentials and keys in the home directory. */
+    deny_read: listOf("deny_read", readPathProblem).default([...DEFAULT_DENY_READ]),
     /** Linux only: bubblewrap inside an unprivileged container (weaker isolation). */
     weaker_nested: external_exports.boolean().default(false)
   }).default({})

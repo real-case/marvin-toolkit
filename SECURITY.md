@@ -50,15 +50,22 @@ outside the repository. The guards under `plugins/marvin/pipeline/hooks/` keep t
 run branch, refuse protected and sealed files, and keep `gh` to the run's own pull request,
 but a child that writes a test file and runs it executes code no guard inspects. So every
 child runs its Bash commands in Claude Code's OS sandbox
-([ADR-0061](docs/adr/0061-autopilot-children-os-sandbox.md)): writes stay in the worktree, the
-git common directory and `pipeline.child_sandbox.allow_write`, and the network reaches only
-`pipeline.child_sandbox.allowed_domains` (by default `github.com`, `api.github.com` and
-`registry.npmjs.org`). The pipeline fails closed: a host without the sandbox (native Windows,
-WSL1, Linux without `bwrap` and `socat`) runs no child unless the project sets
-`child_sandbox.enabled: false`. The sandbox covers Bash and its child processes, not hooks, MCP
-servers or Claude Code itself, and a domain on the list is reachable with every credential the
-child holds. Run the autopilot only on repositories whose content you trust, and use a container
-or a dedicated OS user when a task could be steered by untrusted input such as an issue body.
+([ADR-0061](docs/adr/0061-autopilot-children-os-sandbox.md)): writes stay in the worktree,
+git's own paths and a per-run npm cache, the home directory's credential and key paths
+(`~/.ssh`, `~/.aws`, `~/.npmrc` and others in `pipeline.child_sandbox.deny_read`) cannot be
+read, and the network reaches only `pipeline.child_sandbox.allowed_domains` (by default
+`github.com`, `api.github.com` and `registry.npmjs.org`). The pipeline fails closed: a host
+without a working sandbox (native Windows, WSL1, Linux without `bwrap` and `socat`, Anthropic's
+cloud container) or a Claude Code older than 2.1.285 runs no child unless the project sets
+`child_sandbox.enabled: false`.
+
+That sandbox covers the children only. **The engine's own bootstrap, gates, seal and red runs
+execute the same code, including the tests a child wrote, on the host, unsandboxed, with the
+engine's environment and full network.** Hooks, MCP servers and Claude Code itself also run
+outside it, and an allowed domain is reachable with every credential a child holds, so give
+`pipeline.github.token_command` a fine-grained token scoped to the one repository. Run the
+autopilot only on repositories whose content you trust, and use a container or a dedicated OS
+user when a task could be steered by untrusted input such as an issue body.
 
 Marvin registers no external MCP server; `plugins/marvin/.mcp.json` holds only its own
 `marvin` server. The `marvin-researcher` agent can use two optional documentation servers

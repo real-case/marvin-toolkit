@@ -2,9 +2,10 @@ import { z } from "zod";
 import { validatePrefix } from "../pipeline/command.js";
 import { volatileEntryProblem } from "../pipeline/volatile.js";
 import {
-  DEFAULT_ALLOW_WRITE,
   DEFAULT_ALLOWED_DOMAINS,
+  DEFAULT_DENY_READ,
   domainProblem,
+  readPathProblem,
   writePathProblem,
 } from "../pipeline/child-sandbox.js";
 
@@ -395,7 +396,8 @@ export const PipelineConfig = z.object({
     .default(["git", "npm run", "npm ci", "npx --no"]),
   /**
    * Claude Code's OS sandbox around every child's Bash commands (ADR-0061): writes confined to
-   * the worktree plus `allow_write`, network confined to `allowed_domains`. Fails closed.
+   * the worktree, git's paths, a per-run npm cache and `allow_write`; reads kept from `deny_read`;
+   * network confined to `allowed_domains`. Fails closed.
    */
   child_sandbox: z
     .object({
@@ -403,7 +405,10 @@ export const PipelineConfig = z.object({
       allowed_domains: listOf("allowed_domains", domainProblem).default([
         ...DEFAULT_ALLOWED_DOMAINS,
       ]),
-      allow_write: listOf("allow_write", writePathProblem).default([...DEFAULT_ALLOW_WRITE]),
+      /** Paths outside the worktree a child may write; the engine adds git's and the npm cache. */
+      allow_write: listOf("allow_write", writePathProblem).default([]),
+      /** Paths a child may not read: credentials and keys in the home directory. */
+      deny_read: listOf("deny_read", readPathProblem).default([...DEFAULT_DENY_READ]),
       /** Linux only: bubblewrap inside an unprivileged container (weaker isolation). */
       weaker_nested: z.boolean().default(false),
     })

@@ -35,10 +35,18 @@ for the network, using Seatbelt on macOS and bubblewrap with a socat relay on Li
 It is configured through the `sandbox` settings key, which a child already receives through its
 per-role `--settings` file.
 
+This ADR closes the channel in the **children only**. The engine itself runs the same code on the
+host: the bootstrap, the gate stage, the seal stage and the red runs execute the project's
+commands and the tests a child wrote, outside any sandbox, with the engine's environment and
+network. A malicious test that a child cannot run usefully still runs at the gate. Sandboxing
+those runs is a separate change (see Residual risk); this ADR says so rather than claiming the
+channel is closed.
+
 ## Decision
 
 **Every autopilot child runs its Bash commands in Claude Code's sandbox, with a network
-allowlist, and the pipeline fails closed where the sandbox cannot start.**
+allowlist and closed credential paths, and the pipeline fails closed where the sandbox cannot
+start or the CLI cannot honour it.**
 
 1. **The per-role settings file carries a `sandbox` block** (`childSandboxSettings`, written by
    `buildRoleSettings`) for every role, writing and read-only alike, because the verifier also
@@ -53,25 +61,52 @@ allowlist, and the pipeline fails closed where the sandbox cannot start.**
      commands run; a sandboxed command is not thereby a permitted one;
    - `excludedCommands: []`;
    - `network.allowedDomains` from the config;
-   - `filesystem.allowWrite`: the repository's git common directory, which `git commit` in a
-     linked worktree writes, plus the config's `allow_write`. In harness mode
-     (`MARVIN_PIPELINE_SANDBOX=1`) the run directory is added, because the `gh` shim keeps its
-     pull request there. The run directory is otherwise not writable from a child's Bash.
+   - `filesystem.allowWrite`: the parts of the git common directory that a linked worktree's
+     `commit`, `push` and `fetch` write (`objects/`, `refs/heads/`, `refs/remotes/`, `logs/` and
+     the worktree's own `worktrees/<id>/`, measured on git 2.43), a per-run npm cache, and the
+     config's `allow_write`. `hooks/`, `config`, `info/`, `packed-refs` and tags stay closed, and
+     `filesystem.denyWrite` closes `objects/info/`, where `alternates` lives. `git push -u` then
+     cannot record its upstream in `config`, which git reports and survives (the push exits 0).
+     In harness mode (`MARVIN_PIPELINE_SANDBOX=1`) the run directory is added, because the `gh`
+     shim keeps its pull request there; otherwise a child's Bash cannot write the run directory;
+   - `filesystem.denyRead` from the config, by default the home directory's credential and key
+     paths (`~/.ssh`, `~/.aws`, `~/.azure`, `~/.config/gcloud`, `~/.gnupg`, `~/.kube`,
+     `~/.docker`, `~/.netrc`, `~/.npmrc`, `~/.yarnrc.yml`, `~/.pypirc`, `~/.git-credentials`,
+     `~/.claude`, `~/.claude.json`), plus `~/.config/gh` for a child that receives `GH_TOKEN`,
+     whose `gh` and git credential helper then need no stored login.
+   The child's environment also gets `npm_config_cache` pointing at the run's own cache
+   (`<run dir>/npm-cache`), so code a child runs cannot plant a package in the user's `~/.npm`,
+   where a later `npx` outside the sandbox would run it.
 2. **The config is `pipeline.child_sandbox`** in `.marvin/config.json`, read from the base
    commit like the rest of the block:
    - `enabled` (default `true`);
    - `allowed_domains` (default `github.com`, `api.github.com`, `registry.npmjs.org`): `github.com`
      for `git push` over HTTPS, `api.github.com` for `gh api`, the npm registry for `npm ci`. The
      list replaces the default; an empty list means no network;
-   - `allow_write` (default `~/.npm`, npm's cache);
+   - `allow_write` (default empty): further paths, such as another package manager's cache;
+   - `deny_read` (default the list above);
    - `weaker_nested` (default `false`): bubblewrap inside an unprivileged container, which Claude
      Code calls weaker isolation and which only a container host that cannot do better needs.
-   An entry the schema refuses (a bare `*`, a URL, a relative path, `/` or `~`) resets the
-   subtree, and the pipeline already refuses to start on a reset subtree.
-3. **The engine checks the host before it launches a real child** (`sandboxUnavailable`): macOS
-   needs `sandbox-exec`, Linux and WSL2 need `bwrap` and `socat` on PATH, and WSL1, native
-   Windows and every other platform are refused. The refusal names what is missing and the
-   opt-out. A faked child (`MARVIN_PIPELINE_FAKE_*`) runs no Bash and is not checked.
+   An entry the schema refuses resets the subtree, and the pipeline already refuses to start on
+   a reset subtree. Refused domains: a bare `*`, a wildcard over a top-level domain (`*.com`), a
+   URL. Refused write paths: relative ones, `/`, `~`, a whole home (`/root`, `/home/<user>`,
+   `/Users/<user>`), and any path equal to, inside or above a shell start-up file, a credential
+   directory, `~/.config`, `~/.local/bin`, `~/bin`, `~/.gitconfig` or `~/.claude`.
+3. **The engine checks the host at `prepare`**, once the base config is read and before the
+   bootstrap installs anything on the host (`sandboxUnavailable`), and again before each real
+   child, for a run resumed elsewhere:
+   - macOS needs `sandbox-exec`; Linux and WSL2 need `bwrap` and `socat` on PATH, and `bwrap`
+     must actually create its namespaces (`bwrap --unshare-all true`), which an AppArmor
+     profile on Ubuntu 24.04+ or a container without user namespaces prevents;
+   - WSL1, native Windows and every other platform are refused;
+   - Anthropic's cloud container (`CLAUDE_CODE_REMOTE=true`) is refused: Claude Code starts
+     there without a sandbox even under `failIfUnavailable`, because the container is its
+     isolation;
+   - `claude --version` must be at least **2.1.285**. An older CLI ignores keys it does not know
+     and, before 2.1.285, let a project's own settings turn `allowUnsandboxedCommands` back on,
+     so the block would fail open without a word.
+   The refusal names what is missing and the opt-out. A faked child (`MARVIN_PIPELINE_FAKE_*`)
+   runs no Bash and is not checked; a run whose children are all fakes skips the prepare check.
 4. **Turning the sandbox off is explicit and recorded.** `child_sandbox.enabled: false` writes no
    `sandbox` block, and the run's journal gets one note saying children run Bash unsandboxed.
 
@@ -80,37 +115,50 @@ allowlist, and the pipeline fails closed where the sandbox cannot start.**
 ### Positive
 
 - Code a child runs can no longer reach an arbitrary host: the token, the repository and the
-  user's environment can leave only toward the allowlist, which the project chooses.
-- Writes from Bash outside the worktree, the git common directory and `allow_write` fail, which
-  backs up the worktree-boundary guard for writes that a script makes rather than the Edit tool.
+  user's environment can leave only toward the allowlist, which the project chooses, and the
+  home directory's keys and credentials are not readable to send there.
+- Writes from Bash outside the worktree, git's own paths, the run's npm cache and `allow_write`
+  fail, which backs up the worktree-boundary guard for writes that a script makes rather than
+  the Edit tool, and keeps hooks and `config` of the shared git dir out of reach.
 - The defence sits below the hooks, so it holds for whatever a test or script does.
 
 ### Negative
 
 - **Platforms without the sandbox cannot run the autopilot** unless the project sets
   `child_sandbox.enabled: false`. That covers native Windows, WSL1 and Linux hosts without
-  bubblewrap and socat, which includes many CI images and the Claude Code cloud container.
-  Ubuntu 24.04 and later may also need an AppArmor profile before `bwrap` can create user
+  a working bubblewrap and socat, which includes many CI images, and Anthropic's cloud
+  container. Ubuntu 24.04 and later may need an AppArmor profile before `bwrap` can create user
   namespaces.
+- A project that relies on a private registry token in `~/.npmrc`, or on `gh`'s stored login
+  without `pipeline.github.token_command`, must adjust `deny_read` or set the token command.
 - A project whose tests reach other hosts (a private registry, a test service) must list them,
   and one whose tests bind a local port may fail on macOS, where `allowLocalBinding` stays off.
-- Writes to caches other than `~/.npm` (Yarn, pnpm, Bun, Playwright browsers) fail until the
-  project adds them to `allow_write`.
+- Writes to other package managers' caches (Yarn, pnpm, Bun, Playwright browsers) fail until the
+  project adds them to `allow_write`. Every run downloads into a fresh npm cache.
 
 ### Residual risk
 
+- **The engine's own runs are not sandboxed.** The bootstrap, the gate stage, the seal stage and
+  the red runs execute the project's commands and the children's tests on the host, with the
+  engine's environment (including any token it holds) and full network. A test a child wrote to
+  exfiltrate runs there unconfined. Until those runs go through the same sandbox (a follow-up),
+  the autopilot is safe only on repositories and specs whose content you trust, as `SECURITY.md`
+  says.
 - The sandbox covers Bash and its child processes only. Hooks, the `marvin` MCP server and the
   Claude Code process itself run outside it, as do built-in tools such as WebFetch, which no
   child's allowlist grants.
-- The allowlist is a domain list. A child that may reach `github.com` can push to any repository
-  its token can write; the child guards still bound `git push` and `gh api` to the run's branch
-  and pull request.
-- `allow_write` includes the git common directory, so a script could plant a git hook there.
-  The engine's existing snapshot of the git common directory before and after every child (D19)
-  reports that.
-- The target project's own settings are loaded (`--setting-sources project`) and may add
-  domains, because allowlists merge across scopes. Only managed settings can pin the list
-  (`allowManagedDomainsOnly`).
+- The allowlist is a domain list. Code a child runs can reach `api.github.com` and `github.com`
+  with every credential the child holds, and the child guards see only the command line, not
+  that traffic: with a classic token, a test could write the repository into an issue or a gist
+  of the attacker's choosing. Use a fine-grained token scoped to the one repository for
+  `pipeline.github.token_command`.
+- `refs/heads/` and `refs/remotes/` are writable as wholes, because a branch lock file sits
+  beside the ref it locks, so a script could move another local branch. That changes no code
+  that runs; the push guard still pushes only the run branch.
+- Whether the target project's own `.claude/settings.json` can add domains depends on the CLI:
+  2.1.285 and later ignore repository sandbox keys under the admin-required block that
+  `--settings` writes, which the version floor enforces; only managed settings can pin the list
+  outright (`allowManagedDomainsOnly`).
 
 ## Alternatives considered
 
