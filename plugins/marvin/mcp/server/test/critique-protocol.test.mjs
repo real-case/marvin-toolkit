@@ -87,6 +87,78 @@ test("both critics ship a schema-valid receipt example and keep the Phase 1 voca
   assert.ok(specCritic.includes("not a veto"), "the spec critic's no-veto statement is gone");
 });
 
+test("both critics converge: a ledger on re-dispatch, a coverage matrix, the shared rubric (ADR-0062)", () => {
+  const RUBRIC = "skills/task-start/references/critic-severity.md";
+  assert.ok(readText(join(PLUGIN, RUBRIC)).includes("## Severity is sticky across passes"));
+
+  const critics = [
+    {
+      file: "marvin-tm-spec-critic.md",
+      matrix: "## Coverage",
+      categories: [
+        "goal-scope",
+        "criteria",
+        "grounding",
+        "dependencies",
+        "bugfix",
+        "feature",
+        "bias",
+        "economy",
+      ],
+    },
+    {
+      file: "marvin-tm-diff-critic.md",
+      matrix: "## Coverage matrix",
+      categories: ["coverage", "scope", "non-goals", "sensitive", "correctness", "patterns"],
+    },
+  ];
+  for (const { file, matrix, categories } of critics) {
+    const body = readText(join(AGENTS, file));
+    const flat = body.replace(/\s+/g, " ");
+    assert.ok(body.includes(RUBRIC), `${file}: the severity rubric is not named`);
+    assert.ok(body.includes("## Ledger"), `${file}: no Ledger section`);
+    assert.ok(body.includes("### Re-dispatch"), `${file}: no Re-dispatch procedure`);
+    assert.ok(body.includes("[missed]"), `${file}: no [missed] tag`);
+    assert.ok(flat.includes("never the search"), `${file}: the budget limits the search`);
+    assert.ok(!flat.includes("further warnings not listed"), `${file}: warnings are dropped again`);
+
+    // The template's matrix rows and the example block's coverage name the same
+    // categories in the same order, so the example teaches the matrix.
+    const at = body.indexOf(`${matrix}\n`);
+    assert.ok(at > 0, `${file}: no ${matrix} section in the template`);
+    const rows = body
+      .slice(at)
+      .split("\n")
+      .filter((l) => /^- 3\.\d /.test(l))
+      .map((l) => l.split(" ")[2]);
+    assert.deepEqual(rows, categories, `${file}: the matrix rows drifted`);
+    const parse = parseCritiqueBlock(body);
+    assert.equal(parse.kind, "ok");
+    assert.deepEqual(
+      parse.critique.coverage.map((c) => c.category),
+      categories,
+      `${file}: the example's coverage does not mirror the matrix`,
+    );
+  }
+
+  // Every critic-loop re-dispatch hands over the previous report and the edits.
+  for (const [label, path] of [
+    ["task-start", join(SKILLS, "task-start", "SKILL.md")],
+    ["task-implement", join(SKILLS, "task-implement", "SKILL.md")],
+    ["marvin-tm-executor", join(AGENTS, "marvin-tm-executor.md")],
+  ]) {
+    const flat = readText(path).replace(/\s+/g, " ");
+    assert.ok(
+      /previous report verbatim|first report verbatim/.test(flat),
+      `${label}: no previous report`,
+    );
+    assert.ok(
+      flat.includes("ADR-0062"),
+      `${label}: the re-dispatch inputs are not tied to ADR-0062`,
+    );
+  }
+});
+
 test("the four call sites write the receipt, and task-implement writes it after the join", () => {
   const taskStart = readText(join(SKILLS, "task-start", "SKILL.md"));
   const taskImplement = readText(join(SKILLS, "task-implement", "SKILL.md"));

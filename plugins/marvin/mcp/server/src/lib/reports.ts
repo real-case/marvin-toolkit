@@ -162,6 +162,24 @@ export const CritiqueSchema = z
         recommendation: z.string().min(1),
       })
       .optional(),
+    pass: z.number().int().positive().optional(),
+    coverage: z
+      .array(
+        z.object({
+          category: z.string().min(1),
+          result: z.enum(["clean", "findings", "n/a"]),
+        }),
+      )
+      .min(1)
+      .optional(),
+    ledger: z
+      .object({
+        fixed: z.number().int().nonnegative(),
+        still_open: z.number().int().nonnegative(),
+        regressed: z.number().int().nonnegative(),
+      })
+      .optional(),
+    missed: z.number().int().nonnegative().optional(),
   })
   .superRefine((value, ctx) => {
     const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
@@ -171,6 +189,15 @@ export const CritiqueSchema = z
         path: ["inability"],
         message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)",
       });
+    }
+    for (const field of ["ledger", "missed"] as const) {
+      if (value[field] !== undefined && (value.pass ?? 1) < 2) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: [field],
+          message: `${field} describes a re-dispatch and requires pass >= 2`,
+        });
+      }
     }
   });
 

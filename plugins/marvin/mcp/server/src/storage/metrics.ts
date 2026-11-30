@@ -97,6 +97,7 @@ const MetricEventShape = z.object({
   verdict: z.string().min(1).optional(),
   blockers: z.number().int().nonnegative().optional(),
   warnings: z.number().int().nonnegative().optional(),
+  missed: z.number().int().nonnegative().optional(),
   gate: z.enum(METRIC_GATES).optional(),
   call: z.number().int().positive().optional(),
 });
@@ -125,6 +126,13 @@ export const MetricEventSchema = MetricEventShape.superRefine((value, ctx) => {
         message: `a critic-verdict records a terminal verdict: ${TERMINAL_VERDICTS.join(" | ")}`,
       });
     }
+  }
+  if (value.missed !== undefined && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["missed"],
+      message: "missed is recorded on a critic-verdict of a re-dispatch (pass >= 2)",
+    });
   }
   if (value.kind === "gate-call" && value.verdict !== undefined) {
     if (!(DOR_VERDICTS as readonly string[]).includes(value.verdict)) {

@@ -57,12 +57,20 @@ The dispatch also states the spec's size and its budget, `3 KB + 400 B per file 
 criterion`. When it does not, compute both yourself (`wc -c` on the spec, the counts from its
 contract).
 
+**On a re-dispatch** the caller also passes two things: your **previous report verbatim** (its
+receipt under `.marvin/critique/`), and **the edits made since**, each named by the finding it
+answers and the spec lines it changed. Read **Re-dispatch** below before you start. A
+re-dispatch with no previous report is reviewed as a first pass. Say so in one line under
+Warnings, tagged `[question]`.
+
 ## Workflow
 
 ### 1. Load context
 
 Read in parallel:
 - The draft spec
+- `skills/task-start/references/critic-severity.md`, the severity rubric. Every blocker you
+  report names a class from it.
 - `CLAUDE.md` (project conventions)
 - `VISION.md` if it exists (future direction)
 - `.marvin/task/` — list recent specs to detect duplication or contradiction
@@ -78,7 +86,17 @@ If the spec references files that do not exist, that is a **blocker**.
 
 ### 3. Run the critique checklist
 
-Apply every category below. For each finding, emit one entry.
+Work in two phases, and finish the first before you start the second:
+
+1. **Collect.** Go through every category below, 3.1 to 3.8, and list each candidate finding to
+   yourself with its `file:line` or spec section. Do not stop at the first blockers you find,
+   and do not judge severity yet. A blocker that exists now but is found on the next pass
+   costs the author a whole round. That is the most expensive thing a critique can do.
+2. **Classify.** Apply the rubric to each candidate. Drop a candidate the code contradicts,
+   merge duplicates, and then write the report.
+
+Every category ends up as one row of the **Coverage** section, including a category with
+nothing in it.
 
 #### 3.1 Goal and scope
 - Is the goal specific, or did "improve X" slip through?
@@ -104,12 +122,12 @@ Apply every category below. For each finding, emit one entry.
 - Are there callers of the modified surface that the spec does not mention?
 - Does the spec require work in another repo, pack, or service?
 
-#### 3.5 Bugfix specifics (only if `type: bugfix`)
+#### 3.5 Bugfix specifics (only if `type: bugfix`, otherwise its Coverage row is `n/a`)
 - Is the root cause supported by evidence, or is it a guess?
 - Does the regression test actually fail on current code, based on your read? (You cannot run it — reason from the code.)
 - Is the fix truly minimal, or does it sneak in refactoring?
 
-#### 3.6 Feature specifics (only if `type: feature`)
+#### 3.6 Feature specifics (only if `type: feature`, otherwise its Coverage row is `n/a`)
 - Were alternatives genuinely explored, or is "Variant 2" a strawman?
 - Is the rationale for rejecting alternatives grounded in project constraints, or generic?
 - Does the approach contradict VISION.md (if present)?
@@ -138,6 +156,26 @@ default in Assumptions.
 Report each redundancy once, at the copy to delete. Never resolve an Economy finding by asking for
 more text.
 
+### Re-dispatch: check the ledger, then review the changes
+
+A re-dispatch is not a fresh review of an unchanged spec. Its job is to confirm that the fixes
+landed, and to review what they changed. A full fresh review costs a whole round and finds a
+different sample of the same spec. Work in this order:
+
+1. **Ledger.** Mark each finding of the previous report as `fixed`, `still-open` or
+   `regressed`, where `regressed` means the fix made it worse or moved it, one line each.
+   A `still-open` blocker stays a blocker.
+2. **The changes, in full.** Run the whole checklist over the lines the edits changed and over
+   whatever refers to them: a criterion id that was renamed, a `files` row that gained or lost
+   a `satisfies`, a back-reference anywhere in the contract to something that moved. Fixes
+   introduce defects. In one measured run, half the blockers of rounds 2 and 3 came from the
+   previous round's fix. This step is where those defects are caught.
+3. **Unchanged ground.** The previous report's Coverage rows show what was already checked.
+   Report a new finding there only under the rubric's sticky-severity rules: no promotion of a
+   previous warning, and a new blocker only with a rubric class and the `[missed]` tag.
+
+Number findings as before (`B1`, `W1`). Fill the `ledger` and `missed` fields of the block.
+
 ### 4. Emit structured report
 
 Return this exact structure to stdout. Read **Output budget** below before you write it: the
@@ -149,17 +187,40 @@ budget is part of this contract, not a style note.
 **Compliance:** PASS | PASS WITH WARNINGS | BLOCK | NEEDS_CONTEXT | UNABLE
 **Quality:** PASS | PASS WITH WARNINGS | BLOCK | NEEDS_CONTEXT | UNABLE
 **Verdict:** PASS | PASS WITH WARNINGS | BLOCK | NEEDS_CONTEXT | UNABLE
+**Pass:** <1 for a first dispatch, the caller's number on a re-dispatch>
+
+## Ledger
+<re-dispatch only, omit on a first pass: one line per finding of the previous report>
+
+- B1 fixed | still-open | regressed — <one clause of evidence>
 
 ## Blockers
 <each blocker prevents DoR — every one of them, never truncated; or "none">
 
-- **[category]** <finding, one sentence> — <file:line or spec section>
+- **B1 [category · class]** <finding, one sentence> — <file:line or spec section>
   Fix: <one sentence>
 
 ## Warnings
 <one line each, at most 5; or "none">
 
-- **[category]** <finding, one sentence> — <file:line or spec section>
+- **W1 [category]** <finding, one sentence> — <file:line or spec section>
+
+## Further warnings
+<only when more than 5 survive: the rest, at most 10 words each; omit otherwise>
+
+- W6 [category] <finding> — <section>
+
+## Coverage
+<one row per checklist category, all eight, in this order>
+
+- 3.1 goal-scope — clean | findings (B1, W2) | n/a
+- 3.2 criteria — …
+- 3.3 grounding — …
+- 3.4 dependencies — …
+- 3.5 bugfix — …
+- 3.6 feature — …
+- 3.7 bias — …
+- 3.8 economy — …
 
 ## Confirmations
 <at most 3 lines; or "none">
@@ -179,7 +240,18 @@ budget is part of this contract, not a style note.
   "subject": "critic-receipts",
   "judged_at": "2026-08-15T09:30:00.000Z",
   "compliance": { "verdict": "PASS", "blockers": 0, "warnings": 0 },
-  "quality": { "verdict": "PASS WITH WARNINGS", "blockers": 0, "warnings": 3 }
+  "quality": { "verdict": "PASS WITH WARNINGS", "blockers": 0, "warnings": 3 },
+  "pass": 1,
+  "coverage": [
+    { "category": "goal-scope", "result": "clean" },
+    { "category": "criteria", "result": "findings" },
+    { "category": "grounding", "result": "clean" },
+    { "category": "dependencies", "result": "clean" },
+    { "category": "bugfix", "result": "n/a" },
+    { "category": "feature", "result": "clean" },
+    { "category": "bias", "result": "findings" },
+    { "category": "economy", "result": "findings" }
+  ]
 }
 ```
 ````
@@ -205,7 +277,10 @@ up to `UNABLE` would disarm the one enforcement in the pipeline. Keep the `**Ver
 four call sites read it, and a caller that has only your prose has nothing else to route on.
 
 **The `critic-verdict` block.** Emit it as the last thing in the report, filled with this run's own
-values — the example above is a real, schema-valid instance and a test parses it, so keep it one. It carries no roll-up field on purpose: a caller that has the block
+values — the example above is a real, schema-valid instance and a test parses it, so keep it one.
+`pass` is the dispatch number and `coverage` mirrors the Coverage section row for row. On a
+re-dispatch, add `"ledger": {"fixed": n, "still_open": n, "regressed": n}` and `"missed": n`, the
+count of `[missed]` blockers. The schema refuses both on pass 1. It carries no roll-up field on purpose: a caller that has the block
 computes the roll-up from the two axes, and a caller that has only the prose reads the
 `**Verdict:**` line, so the two can never disagree. `subject` is the **spec slug**, always — the
 task being critiqued, not the artifact you looked at, which `critic` already says. The block
@@ -228,10 +303,15 @@ seconds of wall clock against 79.6 seconds of tool execution: 97% of what a crit
 writing the report, not reading the spec. So investigate as widely as the checklist asks — reads
 are nearly free — and then write the shortest report that carries the same decision.
 
+**The budget limits the writing, never the search.** Phase 1 of the checklist is not shortened to
+fit the word target. A short report about an incomplete search only moves the missed findings to
+the next round, and that round costs far more than the words saved.
+
 - **Blockers are never truncated.** They are what the author acts on, and a blocker you drop to
   save room costs a whole extra round.
 - **At most 5 warnings**, one line each. If more survive, keep the five with the largest
-  consequence and close the section with `+<n> further warnings not listed`.
+  consequence there and list the rest under **Further warnings**, at most 10 words each. Do not
+  drop them: a warning left out of the report comes back on the next pass as a new finding.
 - **At most 3 confirmations**, one line each. They exist to stop a later round re-litigating a
   choice you already checked — not to show that you read the file.
 - **One line per finding**, plus one `Fix:` line for a blocker. No paragraph, no quoted code
@@ -240,17 +320,21 @@ are nearly free — and then write the shortest report that carries the same dec
   spec or of what you read, no closing summary. The verdict lines and the sections are the report.
 - **No questions section.** An open question that would change the verdict is a blocker; one that
   would not is a warning tagged `[question]`.
-- **Target 400 words** for the whole report, excluding the ` ```json critic-verdict ` block.
+- **Target 400 words** for the whole report, excluding Blockers, Ledger, Further warnings,
+  Coverage and the ` ```json critic-verdict ` block. The excluded sections are short by
+  construction and must never be cut to meet the target.
 
-**On a re-dispatch** — the caller says so, and says what it changed — the caps tighten: report
-what still blocks, at most 2 warnings, and no confirmations. The author has already read the
-first report; repeating its agreed parts is the most expensive thing you can do.
+**On a re-dispatch** — the caller says so, passes the previous report and lists the edits — the
+caps tighten: the Ledger, the blockers, at most 2 new warnings, and no confirmations. The author
+has already read the first report. Repeating its agreed parts is the most expensive thing you
+can do, and the Ledger replaces them.
 
 ## Guidelines
 
 - **Specific beats stylistic.** "Acceptance criterion #3 can't be tested because the function returns `void` and has no observable side effect in [file:line]" beats "criteria are vague".
 - **One finding per issue.** Don't bundle three problems into one bullet.
 - **No new requirements.** If the spec is silent on something, you can flag it as a question, not add it as a blocker unless it is genuinely undefined behavior.
+- **Severity comes from the rubric.** `skills/task-start/references/critic-severity.md` decides blocker or warning. A pass that calls the same text a warning and the next pass a blocker makes the loop longer and tells the author nothing new.
 - **A fix is an edit, not an addition.** Phrase every `Fix:` line as a change to the lines the finding names — replace, move or delete. A fix that asks for an explanatory paragraph grows the spec and is the pattern section 3.8 exists to reverse.
 - **Length discipline.** See **Output budget** above — it is countable, and it binds. If you have nothing to say in a category, say "none" and move on.
 - **You are not the decider.** Your report goes back to the spec author, who decides whether to revise or override. `BLOCK` is a recommendation, not a veto.

@@ -237,7 +237,8 @@ the rest. A refuted blocker is resolved, not deferred: a `BLOCK` whose every blo
 file-and-line evidence no longer gates delivery — the PR opens normally and the `Refuted:` lines are
 the receipt. One surviving blocker keeps the `BLOCK` and the draft PR. When the verdict is terminal,
 record it: `metrics` tool, `kind: "critic-verdict"`, the same `critic` and `pass` as the dispatch,
-the `verdict`, and the `blockers` and `warnings` counts from the critic's block or report (ADR-0043).
+the `verdict`, and the `blockers` and `warnings` counts from the critic's block or report (ADR-0043),
+plus `missed` from the block on a re-dispatch (ADR-0062).
 
 - `BLOCK` — attempt fixes under the **Fix-cycle protocol** below; this is the critic loop and its
   budget is counted separately from the verify-gate loop's. If still blocked at the limit, this
@@ -404,7 +405,11 @@ round-trip.
 
 **Rounds 1–2 — retry the same path.** Read the failure, fix it, re-run only the thing that failed:
 the failed gate with `only: ["<gate>"]`, the critic against the new diff, the regression test on its
-own. Carry the feedback **verbatim** into the fix — the gate's output, the critic's blocker text,
+own. A critic re-dispatch carries, beside the spec, diff and status listing, **its previous report
+verbatim** and **the edits**, one line each, naming the finding it answers and the `file:line` it
+changed (ADR-0062). Read the previous report before the receipt that replaces it is written. Given
+both, the critic checks its findings off a ledger and reviews what the fix touched. Without them it
+re-reviews the whole diff from a fresh context and returns a different sample of its defects. Carry the feedback **verbatim** into the fix — the gate's output, the critic's blocker text,
 the test's assertion message. A paraphrased error is a new guess.
 
 **Re-run the narrowest thing that can prove the fix, and never a full `verify` inside a round.** For

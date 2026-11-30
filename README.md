@@ -334,6 +334,7 @@ rationale is folded into 0001, 0013, and 0018.
 | [0057](./docs/adr/0057-subagent-model-tiers.md) | Subagents run on Opus only where their judgment is the last check | Accepted |
 | [0058](./docs/adr/0058-autopilot-inherited-gate-failures.md) | The autopilot gate does not charge a run with failures its base already has | Accepted |
 | [0060](./docs/adr/0060-external-mcp-servers-opt-in.md) | External documentation MCP servers are opt-in | Accepted |
+| [0062](./docs/adr/0062-critics-converge.md) | Critics that converge: a ledger on re-dispatch, a coverage matrix, one severity rubric | Accepted |
 
 ## Contributing
 

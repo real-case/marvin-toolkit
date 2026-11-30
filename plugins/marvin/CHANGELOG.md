@@ -6,6 +6,29 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.44.0] — 2026-11-30
+
+### Changed
+
+- **The spec and diff critics converge instead of re-sampling**
+  ([ADR-0062](../../docs/adr/0062-critics-converge.md)). A critic-loop re-dispatch now receives
+  the critic's previous report and the list of edits. The critic checks its earlier findings off
+  a ledger (`fixed`, `still-open`, `regressed`) and reviews what the edits changed, instead of
+  re-reviewing the whole spec or diff from a fresh context. Both critics collect candidates across
+  every checklist category before they write, end with a coverage matrix, and list every warning
+  past the fifth under **Further warnings** instead of dropping it. One severity rubric,
+  `skills/task-start/references/critic-severity.md`, now decides blocker or warning for both
+  critics. Severity is sticky across passes: a warning on unchanged text cannot become a
+  blocker, and a new blocker there is tagged `[missed]`.
+
+### Added
+
+- **`critic-verdict` gains `pass`, `coverage`, `ledger` and `missed`**, all optional. `ledger` and
+  `missed` are accepted only on a re-dispatch (`pass` ≥ 2).
+- **`metrics` records `missed` on a re-dispatch's `critic-verdict`**, and the roll-up reports it as
+  **R6** (`rework.critic_missed`): the blockers a later pass found on ground the earlier pass had
+  already read.
+
 ## [0.42.0] — 2026-11-30
 
 ### Upgrade note

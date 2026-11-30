@@ -606,6 +606,34 @@ test("a receipt claiming UNABLE without an inability is invalid", () => {
   assert.equal(lib.parseCritiqueBlock(receipt(critiqueBlock({ subject: "" }))).kind, "invalid");
 });
 
+test("a receipt's pass, coverage, ledger and missed (ADR-0062): optional, and the re-dispatch fields need pass >= 2", () => {
+  const parse = (over) => lib.parseCritiqueBlock(receipt(critiqueBlock(over)));
+  const coverage = [
+    { category: "coverage", result: "clean" },
+    { category: "correctness", result: "findings" },
+    { category: "bugfix", result: "n/a" },
+  ];
+  const ledger = { fixed: 2, still_open: 1, regressed: 0 };
+
+  // A receipt written before ADR-0062 carries none of them and still parses.
+  assert.equal(parse({}).kind, "ok");
+  assert.equal(parse({ pass: 1, coverage }).kind, "ok");
+  const second = parse({ pass: 2, coverage, ledger, missed: 1 });
+  assert.equal(second.kind, "ok");
+  assert.deepEqual(second.critique.ledger, ledger);
+  assert.equal(second.critique.missed, 1);
+
+  // A first pass has no previous report to keep a ledger of, and nothing it could have missed.
+  for (const over of [{ pass: 1, ledger }, { missed: 0 }, { pass: 1, missed: 2 }]) {
+    const bad = parse(over);
+    assert.equal(bad.kind, "invalid", JSON.stringify(over));
+    assert.match(bad.reason, /re-dispatch/);
+  }
+  // An empty matrix says nothing about coverage, and a result outside the three is a typo.
+  assert.equal(parse({ coverage: [] }).kind, "invalid");
+  assert.equal(parse({ coverage: [{ category: "scope", result: "ok" }] }).kind, "invalid");
+});
+
 test("rollUp is total over the sixteen axis pairs and BLOCK outranks UNABLE", () => {
   const VERDICTS = ["PASS", "PASS WITH WARNINGS", "BLOCK", "UNABLE"];
   const expected = {

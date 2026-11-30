@@ -152,6 +152,14 @@ const MetricsInput = z.object({
     .nonnegative()
     .optional()
     .describe("record (critic-verdict): the critic's warning count."),
+  missed: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe(
+      "record (critic-verdict, pass >= 2 only): blockers raised on lines the previous pass already read and the fix did not touch — the critic's `missed` count.",
+    ),
   gate: z
     .enum(METRIC_GATES)
     .optional()
@@ -237,6 +245,7 @@ const EVENT_FIELDS = [
   "verdict",
   "blockers",
   "warnings",
+  "missed",
   "gate",
   "call",
 ] as const;
@@ -618,6 +627,7 @@ function renderDigest(
     `- R3 fix rounds: ${r.fix_rounds ? `verify-gate ${r.fix_rounds.verify_gate} · critic ${r.fix_rounds.critic} · red-green ${r.fix_rounds.red_green}` : "—"}`,
     `- R4 runs before first green: ${r.runs_before_green ?? "—"}`,
     `- R5 critic budget exceeded: spec ${yesNo(r.critic_budget_exceeded?.spec)} · diff ${yesNo(r.critic_budget_exceeded?.diff)}`,
+    `- R6 missed by an earlier pass: spec ${r.critic_missed?.spec ?? "—"} · diff ${r.critic_missed?.diff ?? "—"}`,
   ];
   if (b.notes.length) lines.push("", "## Notes", ...b.notes.map((n) => `- ${n}`));
   return lines.join("\n");

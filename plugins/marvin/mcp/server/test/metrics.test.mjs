@@ -265,6 +265,25 @@ test("the storage mirror agrees with contracts/metrics.ts on every vocabulary an
       blockers: 0,
       warnings: 0,
     }), // not terminal
+    event({
+      kind: "critic-verdict",
+      critic: "marvin-tm-diff-critic",
+      pass: 2,
+      verdict: "BLOCK",
+      blockers: 1,
+      warnings: 0,
+      missed: 1,
+    }),
+    event({
+      kind: "critic-verdict",
+      critic: "marvin-tm-diff-critic",
+      pass: 1,
+      verdict: "BLOCK",
+      blockers: 1,
+      warnings: 0,
+      missed: 1,
+    }), // missed on a first pass
+    event({ kind: "critic-dispatch", critic: "marvin-tm-diff-critic", pass: 2, missed: 0 }), // missed off a verdict
     event({ kind: "gate-call", gate: "dor", call: 1, verdict: "PASS WITH WARNINGS" }),
     event({ kind: "gate-call", gate: "dor", call: 1, verdict: "UNABLE" }), // not the gate's vocabulary
     event({ slug: "Not Kebab" }),
@@ -308,4 +327,22 @@ test("the storage mirror agrees with contracts/metrics.ts on every vocabulary an
     false,
     "an empty path is not an exempted file",
   );
+});
+
+test("missed is recorded only on a re-dispatch's critic-verdict (ADR-0062)", () => {
+  const verdict = (pass, missed) =>
+    event({
+      kind: "critic-verdict",
+      critic: "marvin-tm-spec-critic",
+      pass,
+      verdict: "BLOCK",
+      blockers: 1,
+      warnings: 0,
+      missed,
+    });
+  assert.equal(MetricEventSchema.safeParse(verdict(2, 1)).success, true);
+  assert.equal(MetricEventSchema.safeParse(verdict(2, undefined)).success, true, "optional");
+  const first = MetricEventSchema.safeParse(verdict(1, 0));
+  assert.equal(first.success, false, "a first pass has nothing it could have missed");
+  assert.match(first.error.issues[0].message, /re-dispatch/);
 });

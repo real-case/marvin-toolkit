@@ -504,7 +504,7 @@ again before any re-dispatch:
    blockers of rounds 2 and 3 in that run were created by the fix for round 1 and round 2 — the
    loop fed itself. When you correct one back-reference, transpose the whole graph.
 
-**Record each dispatch and its verdict** (ADR-0043). Immediately before the dispatch, call the `metrics` tool with `action: "record"`, `kind: "critic-dispatch"`, `critic: "marvin-tm-spec-critic"`, `source: "task-start"`, `step: "8F"`, the spec's `slug` and the `pass` number — `1` for the first dispatch, `2` for the second; a `NEEDS_CONTEXT` re-dispatch reuses its pass number. When a terminal verdict arrives, record `kind: "critic-verdict"` with the same `critic` and `pass`, the `verdict`, and the `blockers` and `warnings` counts from the critic's block or report. The pair is what makes the time inside a critic dispatch and the passes before a terminal verdict measurable without a clock in the model; compaction destroys the in-session count, and each call costs one round-trip. **Read the dispatch answer's Budget line before dispatching.** The tool judges the `pass` against the budget below, telling the light tier from the spec's own frontmatter and contract: `final` means say in the prompt that this is the last dispatch, and `exceeded` means do not dispatch at all — go to the user's choice described under the budget. The line survives compaction; the count in your context does not.
+**Record each dispatch and its verdict** (ADR-0043). Immediately before the dispatch, call the `metrics` tool with `action: "record"`, `kind: "critic-dispatch"`, `critic: "marvin-tm-spec-critic"`, `source: "task-start"`, `step: "8F"`, the spec's `slug` and the `pass` number — `1` for the first dispatch, `2` for the second; a `NEEDS_CONTEXT` re-dispatch reuses its pass number. When a terminal verdict arrives, record `kind: "critic-verdict"` with the same `critic` and `pass`, the `verdict`, and the `blockers` and `warnings` counts from the critic's block or report, plus `missed` from the block on a second dispatch (ADR-0062). The pair is what makes the time inside a critic dispatch and the passes before a terminal verdict measurable without a clock in the model; compaction destroys the in-session count, and each call costs one round-trip. **Read the dispatch answer's Budget line before dispatching.** The tool judges the `pass` against the budget below, telling the light tier from the spec's own frontmatter and contract: `final` means say in the prompt that this is the last dispatch, and `exceeded` means do not dispatch at all — go to the user's choice described under the budget. The line survives compaction; the count in your context does not.
 
 - **Verdict `BLOCK`** — present blockers, loop back to the relevant step (usually 2F, 3F, or 5F), then **re-run Step 7F** before returning here. Do not write the spec. This is a **loop with a budget** — see below.
 - **Verdict `PASS WITH WARNINGS`** — show warnings; the user decides whether to revise or proceed. If proceeding, record the override in **Critic Verdict & Overrides**.
@@ -526,8 +526,12 @@ comes from. Counted in dispatches, not in rounds, because that is the unit that 
 
 - **First dispatch → `BLOCK`.** Fix precisely what the blockers name and nothing adjacent, run the
   sweep above, re-run Step 7F, and dispatch **once** more. Say in the prompt that this is the second
-  and final dispatch, and list what you changed: the critic enters with a fresh context, cannot see
-  its first report, and tightens its own output budget on a stated re-dispatch.
+  and final dispatch, and pass two things with the spec (ADR-0062): **the first report verbatim**,
+  read back from its receipt under `.marvin/critique/`, and **the edits**, one line each, naming the
+  finding it answers and the spec lines it changed (`B2 → contract files[3], Chosen Approach ¶2`).
+  The critic enters with a fresh context and cannot recover either one. Given both, it checks the
+  first report's findings off a ledger and reviews what the edits changed, instead of re-reviewing
+  the whole spec and returning a different sample of its defects.
 - **Second dispatch → `BLOCK`.** Stop. Present the surviving blockers to the user together with what
   you changed, and let them choose: revise once more without a critic, or record the survivors as an
   override in **Critic Verdict & Overrides** and proceed. A third dispatch against the same spec is

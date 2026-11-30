@@ -19354,6 +19354,7 @@ var MetricEventShape = external_exports.object({
   verdict: external_exports.string().min(1).optional(),
   blockers: external_exports.number().int().nonnegative().optional(),
   warnings: external_exports.number().int().nonnegative().optional(),
+  missed: external_exports.number().int().nonnegative().optional(),
   gate: external_exports.enum(METRIC_GATES).optional(),
   call: external_exports.number().int().positive().optional()
 });
@@ -19376,6 +19377,13 @@ var MetricEventSchema = MetricEventShape.superRefine((value, ctx) => {
         message: `a critic-verdict records a terminal verdict: ${TERMINAL_VERDICTS.join(" | ")}`
       });
     }
+  }
+  if (value.missed !== void 0 && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: "missed is recorded on a critic-verdict of a re-dispatch (pass >= 2)"
+    });
   }
   if (value.kind === "gate-call" && value.verdict !== void 0) {
     if (!DOR_VERDICTS.includes(value.verdict)) {
@@ -19544,7 +19552,20 @@ external_exports.object({
     blocker: external_exports.string().min(1),
     attempted: external_exports.string().min(1),
     recommendation: external_exports.string().min(1)
-  }).optional()
+  }).optional(),
+  pass: external_exports.number().int().positive().optional(),
+  coverage: external_exports.array(
+    external_exports.object({
+      category: external_exports.string().min(1),
+      result: external_exports.enum(["clean", "findings", "n/a"])
+    })
+  ).min(1).optional(),
+  ledger: external_exports.object({
+    fixed: external_exports.number().int().nonnegative(),
+    still_open: external_exports.number().int().nonnegative(),
+    regressed: external_exports.number().int().nonnegative()
+  }).optional(),
+  missed: external_exports.number().int().nonnegative().optional()
 }).superRefine((value, ctx) => {
   const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
   if (unable && !value.inability) {
@@ -19553,6 +19574,15 @@ external_exports.object({
       path: ["inability"],
       message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)"
     });
+  }
+  for (const field of ["ledger", "missed"]) {
+    if (value[field] !== void 0 && (value.pass ?? 1) < 2) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} describes a re-dispatch and requires pass >= 2`
+      });
+    }
   }
 });
 external_exports.object({

@@ -31409,7 +31409,20 @@ var CritiqueSchema = external_exports.object({
     blocker: external_exports.string().min(1),
     attempted: external_exports.string().min(1),
     recommendation: external_exports.string().min(1)
-  }).optional()
+  }).optional(),
+  pass: external_exports.number().int().positive().optional(),
+  coverage: external_exports.array(
+    external_exports.object({
+      category: external_exports.string().min(1),
+      result: external_exports.enum(["clean", "findings", "n/a"])
+    })
+  ).min(1).optional(),
+  ledger: external_exports.object({
+    fixed: external_exports.number().int().nonnegative(),
+    still_open: external_exports.number().int().nonnegative(),
+    regressed: external_exports.number().int().nonnegative()
+  }).optional(),
+  missed: external_exports.number().int().nonnegative().optional()
 }).superRefine((value, ctx) => {
   const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
   if (unable && !value.inability) {
@@ -31418,6 +31431,15 @@ var CritiqueSchema = external_exports.object({
       path: ["inability"],
       message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)"
     });
+  }
+  for (const field of ["ledger", "missed"]) {
+    if (value[field] !== void 0 && (value.pass ?? 1) < 2) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} describes a re-dispatch and requires pass >= 2`
+      });
+    }
   }
 });
 var VERDICT_RANK = {
@@ -34465,6 +34487,7 @@ var MetricEventShape = external_exports.object({
   verdict: external_exports.string().min(1).optional(),
   blockers: external_exports.number().int().nonnegative().optional(),
   warnings: external_exports.number().int().nonnegative().optional(),
+  missed: external_exports.number().int().nonnegative().optional(),
   gate: external_exports.enum(METRIC_GATES).optional(),
   call: external_exports.number().int().positive().optional()
 });
@@ -34487,6 +34510,13 @@ var MetricEventSchema = MetricEventShape.superRefine((value, ctx) => {
         message: `a critic-verdict records a terminal verdict: ${TERMINAL_VERDICTS.join(" | ")}`
       });
     }
+  }
+  if (value.missed !== void 0 && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: "missed is recorded on a critic-verdict of a re-dispatch (pass >= 2)"
+    });
   }
   if (value.kind === "gate-call" && value.verdict !== void 0) {
     if (!DOR_VERDICTS.includes(value.verdict)) {
@@ -36790,13 +36820,23 @@ function rollUpMetrics(input) {
     spec: budgetExceeded("marvin-tm-spec-critic"),
     diff: budgetExceeded("marvin-tm-diff-critic")
   };
+  const missedBy = (critic) => {
+    if (!events) return null;
+    const counts2 = events.filter((e) => e.kind === "critic-verdict" && e.critic === critic).map((e) => e.missed).filter((n) => typeof n === "number");
+    return counts2.length ? counts2.reduce((a, b) => a + b, 0) : null;
+  };
+  const critic_missed = {
+    spec: missedBy("marvin-tm-spec-critic"),
+    diff: missedBy("marvin-tm-diff-critic")
+  };
   const rework = {
     seals,
     reseals,
     critic_passes,
     fix_rounds,
     runs_before_green,
-    critic_budget_exceeded
+    critic_budget_exceeded,
+    critic_missed
   };
   const sources = {
     spec: presence(input.spec),
@@ -39402,6 +39442,9 @@ var MetricsInput = external_exports.object({
   ),
   blockers: external_exports.number().int().nonnegative().optional().describe("record (critic-verdict): the critic's blocker count."),
   warnings: external_exports.number().int().nonnegative().optional().describe("record (critic-verdict): the critic's warning count."),
+  missed: external_exports.number().int().nonnegative().optional().describe(
+    "record (critic-verdict, pass >= 2 only): blockers raised on lines the previous pass already read and the fix did not touch \u2014 the critic's `missed` count."
+  ),
   gate: external_exports.enum(METRIC_GATES).optional().describe("record (gate-call): which deterministic gate was called."),
   call: external_exports.number().int().positive().optional().describe(
     "record (gate-call): the call number for this gate on this task, incremented per re-run."
@@ -39454,6 +39497,7 @@ var EVENT_FIELDS = [
   "verdict",
   "blockers",
   "warnings",
+  "missed",
   "gate",
   "call"
 ];
@@ -39708,7 +39752,8 @@ function renderDigest(b, record2, terminalBlocks, ignored) {
     `- R2 critic passes: spec ${r.critic_passes.spec ?? "\u2014"} \xB7 diff ${r.critic_passes.diff ?? "\u2014"}`,
     `- R3 fix rounds: ${r.fix_rounds ? `verify-gate ${r.fix_rounds.verify_gate} \xB7 critic ${r.fix_rounds.critic} \xB7 red-green ${r.fix_rounds.red_green}` : "\u2014"}`,
     `- R4 runs before first green: ${r.runs_before_green ?? "\u2014"}`,
-    `- R5 critic budget exceeded: spec ${yesNo(r.critic_budget_exceeded?.spec)} \xB7 diff ${yesNo(r.critic_budget_exceeded?.diff)}`
+    `- R5 critic budget exceeded: spec ${yesNo(r.critic_budget_exceeded?.spec)} \xB7 diff ${yesNo(r.critic_budget_exceeded?.diff)}`,
+    `- R6 missed by an earlier pass: spec ${r.critic_missed?.spec ?? "\u2014"} \xB7 diff ${r.critic_missed?.diff ?? "\u2014"}`
   ];
   if (b.notes.length) lines.push("", "## Notes", ...b.notes.map((n) => `- ${n}`));
   return lines.join("\n");
@@ -41777,6 +41822,16 @@ var CritiqueInability = external_exports.object({
   attempted: external_exports.string().min(1),
   recommendation: external_exports.string().min(1)
 });
+var CoverageResult = external_exports.enum(["clean", "findings", "n/a"]);
+var CoverageRow = external_exports.object({
+  category: external_exports.string().min(1),
+  result: CoverageResult
+});
+var CritiqueLedger = external_exports.object({
+  fixed: external_exports.number().int().nonnegative(),
+  still_open: external_exports.number().int().nonnegative(),
+  regressed: external_exports.number().int().nonnegative()
+});
 external_exports.object({
   critic: CritiqueCritic,
   /** The spec slug this critique belongs to — non-empty, always. */
@@ -41784,7 +41839,18 @@ external_exports.object({
   judged_at: external_exports.string().datetime(),
   compliance: AxisVerdict,
   quality: AxisVerdict,
-  inability: CritiqueInability.optional()
+  inability: CritiqueInability.optional(),
+  /** The dispatch number this receipt records, 1-based (ADR-0062). */
+  pass: external_exports.number().int().positive().optional(),
+  /** One row per checklist category the critic owns (ADR-0062). */
+  coverage: external_exports.array(CoverageRow).min(1).optional(),
+  /** Re-dispatch only: the previous pass's findings, as this pass judged them. */
+  ledger: CritiqueLedger.optional(),
+  /**
+   * Re-dispatch only: blockers this pass raised on lines the previous pass
+   * already read and the fix did not touch — what the first pass missed.
+   */
+  missed: external_exports.number().int().nonnegative().optional()
 }).superRefine((value, ctx) => {
   const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
   if (unable && !value.inability) {
@@ -41793,6 +41859,15 @@ external_exports.object({
       path: ["inability"],
       message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)"
     });
+  }
+  for (const field of ["ledger", "missed"]) {
+    if (value[field] !== void 0 && (value.pass ?? 1) < 2) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} describes a re-dispatch and requires pass >= 2`
+      });
+    }
   }
 });
 
@@ -41841,6 +41916,11 @@ var MetricEventShape2 = external_exports.object({
   verdict: external_exports.string().min(1).optional(),
   blockers: external_exports.number().int().nonnegative().optional(),
   warnings: external_exports.number().int().nonnegative().optional(),
+  /**
+   * critic-verdict on a re-dispatch: blockers raised on lines the previous pass
+   * already read and the fix did not touch (ADR-0062).
+   */
+  missed: external_exports.number().int().nonnegative().optional(),
   // gate-call
   gate: MetricGate.optional(),
   /** The call number for this gate on this task, incremented per re-run. */
@@ -41872,6 +41952,13 @@ MetricEventShape2.superRefine((value, ctx) => {
         message: `a critic-verdict records a terminal verdict: ${TerminalVerdict.options.join(" | ")}`
       });
     }
+  }
+  if (value.missed !== void 0 && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: "missed is recorded on a critic-verdict of a re-dispatch (pass >= 2)"
+    });
   }
   if (value.kind === "gate-call" && value.verdict !== void 0) {
     if (!DorVerdict.safeParse(value.verdict).success) {
@@ -42008,7 +42095,14 @@ var TaskMetricsRework = external_exports.object({
    * critic when no dispatch of it was recorded. Missing on records rolled up
    * before the field existed; a reader treats that as null.
    */
-  critic_budget_exceeded: external_exports.object({ spec: external_exports.boolean().nullable(), diff: external_exports.boolean().nullable() }).optional()
+  critic_budget_exceeded: external_exports.object({ spec: external_exports.boolean().nullable(), diff: external_exports.boolean().nullable() }).optional(),
+  /**
+   * R6 — blockers each critic raised on a re-dispatch against lines its
+   * previous pass already read and the fix did not touch: what the first pass
+   * missed (ADR-0062). Null per critic when no re-dispatch verdict carried the
+   * count. Missing on records rolled up before the field existed.
+   */
+  critic_missed: external_exports.object({ spec: NullableInt, diff: NullableInt }).optional()
 });
 var TaskMetrics = external_exports.object({
   slug: Slug,
@@ -44338,7 +44432,7 @@ function huntStatus(env2) {
 }
 
 // src/server.ts
-var VERSION = "0.42.0";
+var VERSION = "0.44.0";
 var env = loadEnv();
 var packRoot = packRootFromMeta(import.meta.url);
 await runPackServer({

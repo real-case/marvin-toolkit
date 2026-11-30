@@ -448,6 +448,7 @@ const ABSENT_ROWS = {
     assert.equal(b.quality.dor_first_call, null);
     assert.deepEqual(b.rework.critic_passes, { spec: null, diff: null });
     assert.deepEqual(b.rework.critic_budget_exceeded, { spec: null, diff: null });
+    assert.deepEqual(b.rework.critic_missed, { spec: null, diff: null });
     assert.equal(b.rework.fix_rounds, null);
   },
   git: (b) => {
@@ -757,6 +758,39 @@ test("R5: a critic dispatched past its budget is counted, and the light tier hal
   assert.equal(
     rollUpMetrics({ ...base, spec: null, events }).rework.critic_budget_exceeded.spec,
     false,
+  );
+});
+
+test("R6: blockers a re-dispatch found on unchanged ground are summed per critic, null when none was counted", () => {
+  const verdict = (critic, pass, missed) =>
+    ev({
+      kind: "critic-verdict",
+      critic,
+      pass,
+      verdict: "BLOCK",
+      blockers: 2,
+      warnings: 0,
+      at: T("11:40:00"),
+      ...(missed === undefined ? {} : { missed }),
+    });
+  const base = fullInputs();
+  const events = [
+    verdict("marvin-tm-diff-critic", 1),
+    verdict("marvin-tm-diff-critic", 2, 1),
+    verdict("marvin-tm-diff-critic", 3, 2),
+    verdict("marvin-tm-spec-critic", 1),
+  ];
+  // The diff critic's two re-dispatches missed three; the spec critic never
+  // re-dispatched, so there is no count to report — null, not zero.
+  assert.deepEqual(rollUpMetrics({ ...base, events }).rework.critic_missed, {
+    spec: null,
+    diff: 3,
+  });
+  // A re-dispatch that missed nothing is a measured zero.
+  assert.deepEqual(
+    rollUpMetrics({ ...base, events: [verdict("marvin-tm-spec-critic", 2, 0)] }).rework
+      .critic_missed,
+    { spec: 0, diff: null },
   );
 });
 

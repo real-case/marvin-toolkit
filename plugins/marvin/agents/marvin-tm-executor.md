@@ -150,7 +150,8 @@ surviving blocker as deferred or blocked for the draft PR.
 Collect the `marvin-tm-diff-critic` result dispatched at the end of §3, together with the gate
 results, **before** creating the PR — never decide on one alone. When the verdict is terminal,
 record it (ADR-0043): `metrics` tool, `kind: "critic-verdict"`, the same `critic` and `pass` as the
-dispatch, the `verdict`, and the `blockers` and `warnings` counts from the critic's block or report.
+dispatch, the `verdict`, and the `blockers` and `warnings` counts from the critic's block or report,
+plus `missed` from the block on a re-dispatch (ADR-0062).
 
 **Preferred path — the `marvin-tm-diff-critic` report:**
 
@@ -395,7 +396,10 @@ tool (when available) with `action: "record"`, `kind: "fix-round"`, `source: "ma
 
 **Rounds 1–2 — retry the same path.** Read the failure, fix it, re-run only the thing that failed.
 Carry the feedback **verbatim** into the fix: the gate output, the critic's blocker text, the test's
-assertion message. A paraphrased error is a new guess.
+assertion message. A paraphrased error is a new guess. A critic re-dispatch carries, beside the spec and
+diff, **its previous report verbatim** and **the edits**, one line each, naming the finding it
+answers and the `file:line` it changed (ADR-0062). The critic then checks its findings off a ledger
+and reviews what the fix touched, instead of re-reviewing the whole diff from a fresh context.
 
 **Round 3 — change the conditions, not the attempt.** For the gate loop and the red-green loop — a
 failure with a reproducible symptom — dispatch `marvin-debugger` via Task-tool with

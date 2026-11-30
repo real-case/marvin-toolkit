@@ -95,6 +95,11 @@ const MetricEventShape = z.object({
   verdict: z.string().min(1).optional(),
   blockers: z.number().int().nonnegative().optional(),
   warnings: z.number().int().nonnegative().optional(),
+  /**
+   * critic-verdict on a re-dispatch: blockers raised on lines the previous pass
+   * already read and the fix did not touch (ADR-0062).
+   */
+  missed: z.number().int().nonnegative().optional(),
   // gate-call
   gate: MetricGate.optional(),
   /** The call number for this gate on this task, incremented per re-run. */
@@ -141,6 +146,13 @@ export const MetricEvent = MetricEventShape.superRefine((value, ctx) => {
         message: `a critic-verdict records a terminal verdict: ${TerminalVerdict.options.join(" | ")}`,
       });
     }
+  }
+  if (value.missed !== undefined && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+    ctx.addIssue({
+      code: z.ZodIssueCode.custom,
+      path: ["missed"],
+      message: "missed is recorded on a critic-verdict of a re-dispatch (pass >= 2)",
+    });
   }
   if (value.kind === "gate-call" && value.verdict !== undefined) {
     if (!DorVerdict.safeParse(value.verdict).success) {
@@ -323,6 +335,13 @@ export const TaskMetricsRework = z.object({
   critic_budget_exceeded: z
     .object({ spec: z.boolean().nullable(), diff: z.boolean().nullable() })
     .optional(),
+  /**
+   * R6 — blockers each critic raised on a re-dispatch against lines its
+   * previous pass already read and the fix did not touch: what the first pass
+   * missed (ADR-0062). Null per critic when no re-dispatch verdict carried the
+   * count. Missing on records rolled up before the field existed.
+   */
+  critic_missed: z.object({ spec: NullableInt, diff: NullableInt }).optional(),
 });
 export type TaskMetricsRework = z.infer<typeof TaskMetricsRework>;
 

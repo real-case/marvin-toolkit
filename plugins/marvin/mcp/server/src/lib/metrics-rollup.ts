@@ -478,6 +478,20 @@ export function rollUpMetrics(input: RollupInputs): TaskMetrics {
     diff: budgetExceeded("marvin-tm-diff-critic"),
   };
 
+  // R6 — blockers a re-dispatch found on ground the previous pass already read.
+  const missedBy = (critic: string): number | null => {
+    if (!events) return null;
+    const counts = events
+      .filter((e) => e.kind === "critic-verdict" && e.critic === critic)
+      .map((e) => e.missed)
+      .filter((n): n is number => typeof n === "number");
+    return counts.length ? counts.reduce((a, b) => a + b, 0) : null;
+  };
+  const critic_missed = {
+    spec: missedBy("marvin-tm-spec-critic"),
+    diff: missedBy("marvin-tm-diff-critic"),
+  };
+
   const rework: TaskMetricsRework = {
     seals,
     reseals,
@@ -485,6 +499,7 @@ export function rollUpMetrics(input: RollupInputs): TaskMetrics {
     fix_rounds,
     runs_before_green,
     critic_budget_exceeded,
+    critic_missed,
   };
 
   const sources: MetricsSources = {
