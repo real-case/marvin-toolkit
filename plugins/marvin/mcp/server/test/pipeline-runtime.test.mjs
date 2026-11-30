@@ -204,6 +204,20 @@ async function waitFor(deps, run) {
 }
 
 /**
+ * Waits until the launch wrapper of child `key` has written its exit code. `waitFor` returns as
+ * soon as the child's log holds its result event, which the child prints before it exits, so the
+ * wrapper's `.exit` lands a moment later; a test that reads that file must wait for it.
+ */
+async function exited(runDir, key) {
+  const file = join(runDir, `${key}.exit`);
+  const read = () => (existsSync(file) ? readFileSync(file, "utf8").trim() : "");
+  for (const deadline = Date.now() + 10_000; read() === "";) {
+    assert.ok(Date.now() < deadline, `the wrapper of ${key} never wrote its exit code`);
+    await delay(20);
+  }
+}
+
+/**
  * Puts a `gh` ahead of the module's failing stub for the duration of `fn`. It answers only REST
  * calls, as a Claude Code cloud session does: `api …/actions/runs` with `runs`, `api …/pulls/<n>`
  * with `view` (the REST pull request), and `pr ready` with success unless `readyRefused` is set,
@@ -1220,6 +1234,8 @@ test("a crash retry of the same iteration writes files of its own", async () => 
     assert.equal(crashed.obs.result.outcome, "crashed");
     const retried = await waitFor(s.deps, s.deps.spawnChild(crashed.run, action, step("try2")));
     assert.equal(retried.obs.result.outcome, "done");
+    await exited(s.runDir, "r1-executor-1");
+    await exited(s.runDir, "r1-executor-1.2");
     const files = readdirSync(s.runDir).filter((f) => f.startsWith("r1-executor-1"));
     for (const ext of [".log.jsonl", ".exit", ".result.json", ".prompt.md", ".command.json"]) {
       assert.ok(

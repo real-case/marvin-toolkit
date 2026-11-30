@@ -6,6 +6,20 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.40.2] — 2026-11-30
+
+### Fixed
+
+- **A stop that lands as a gate command starts now ends it.** The gate supervisor installed its
+  TERM handler only after it had spawned the command, so a TERM arriving in between ended the
+  supervisor alone: the command's process group kept running, held the supervisor's pipes, and
+  the stop waited for the command to finish on its own. The handlers are now installed first.
+  This was also the cause of an intermittent CI failure ("the stop took 31501 ms").
+- **The crash-retry runtime test no longer races the launch wrapper.** A child counts as done
+  once its log holds the result event, which it prints before it exits, so the wrapper's `.exit`
+  file can land a moment after the wait returns. The test now waits for that file before
+  checking it.
+
 ## [0.40.1] — 2026-11-29
 
 ### Changed
