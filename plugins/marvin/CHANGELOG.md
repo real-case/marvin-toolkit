@@ -8,6 +8,12 @@ follows semver independently of the surrounding marketplace.
 
 ## [0.42.0] — 2026-11-30
 
+### Upgrade note
+
+- **`context7` and `gitmcp` are no longer started by the plugin** (ADR-0060). If you rely on
+  them, add them to your own Claude Code configuration after updating; the commands are under
+  Changed below. No `/marvin:` command needs them.
+
 ### Changed
 
 - **The plugin no longer starts `context7` and `gitmcp`.** Its `.mcp.json` now registers only
@@ -23,6 +29,12 @@ follows semver independently of the surrounding marketplace.
   Sources, and tells you how to enable them. No command depended on either server.
 
 ## [0.41.0] — 2026-11-30
+
+### Upgrade note
+
+- **Breaking for Node.js 20 users: the plugin now needs Node.js 22 or newer.** Node 20 reached
+  end of life on 2026-04-30 and is no longer supported or tested. Check `node --version` before
+  updating; on Node 20 the bundled MCP server is not guaranteed to start. Node 24 is recommended.
 
 ### Changed
 
