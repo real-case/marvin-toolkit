@@ -144,6 +144,8 @@ function setup({
     rubric,
     ...(loadConfig ? {} : { config: Config.parse(config) }),
     pollMs: 20,
+    // The `claude` on PATH is a stub, so the host's sandbox support does not matter here.
+    osSandboxCheck: () => null,
     ...options,
   });
   return { repo, home, runDir, run, deps };
@@ -310,6 +312,7 @@ test("prepare makes the run worktree outside the repository and is safe to repea
   const again = await createRuntime({
     runDir: s.runDir,
     pluginRoot,
+    osSandboxCheck: () => null,
     rubric,
     config: Config.parse(config),
   }).prepare(s.run);
@@ -323,6 +326,7 @@ test("prepare makes the run worktree outside the repository and is safe to repea
   const adopted = await createRuntime({
     runDir: s.runDir,
     pluginRoot,
+    osSandboxCheck: () => null,
     rubric,
     config: Config.parse(config),
   }).prepare(s.run);
@@ -369,7 +373,13 @@ test("the run works under the config its base commit holds, which is the one its
       gates: { test: "true", lint: "exit 3", extra: [{ name: "format", command: "exit 4" }] },
     }),
   );
-  const again = createRuntime({ runDir: s.runDir, pluginRoot, rubric, pollMs: 20 });
+  const again = createRuntime({
+    runDir: s.runDir,
+    pluginRoot,
+    osSandboxCheck: () => null,
+    rubric,
+    pollMs: 20,
+  });
   await again.prepare(s.run);
   const told = events(s.runDir).filter((e) => e.data?.ref === "config:main-checkout");
   assert.equal(told.length, 1);
@@ -1162,7 +1172,13 @@ test("in the sandbox a real child runs on the override's model and finds the gh 
     MARVIN_PIPELINE_FAKE_CI: "green",
   };
   await withSandbox(sandbox, async () => {
-    const deps = createRuntime({ runDir: s.runDir, pluginRoot, rubric, pollMs: 20 });
+    const deps = createRuntime({
+      runDir: s.runDir,
+      pluginRoot,
+      rubric,
+      pollMs: 20,
+      osSandboxCheck: () => null,
+    });
     const run = { ...s.run, stage: "executing", iteration: 1 };
     const planned = { model: "opus", effort: "high" };
     // A real child: the `claude` on PATH is this file's failing stub, so nothing is launched.
@@ -1191,7 +1207,7 @@ test("outside the sandbox a model override is refused, and no shim is written", 
   const s = await prepared();
   await withSandbox({ MARVIN_PIPELINE_MODEL_OVERRIDE: "haiku" }, () => {
     assert.throws(
-      () => createRuntime({ runDir: s.runDir, pluginRoot, rubric }),
+      () => createRuntime({ runDir: s.runDir, pluginRoot, osSandboxCheck: () => null, rubric }),
       /MODEL_OVERRIDE is honoured only with MARVIN_PIPELINE_SANDBOX=1/,
     );
   });
@@ -1199,14 +1215,14 @@ test("outside the sandbox a model override is refused, and no shim is written", 
     { MARVIN_PIPELINE_SANDBOX: "1", MARVIN_PIPELINE_MODEL_OVERRIDE: "fable" },
     () => {
       assert.throws(
-        () => createRuntime({ runDir: s.runDir, pluginRoot, rubric }),
+        () => createRuntime({ runDir: s.runDir, pluginRoot, osSandboxCheck: () => null, rubric }),
         /Fable is not allowed/,
       );
     },
   );
   await withSandbox({ MARVIN_PIPELINE_SANDBOX: "1" }, () => {
     assert.throws(
-      () => createRuntime({ runDir: s.runDir, pluginRoot, rubric }),
+      () => createRuntime({ runDir: s.runDir, pluginRoot, osSandboxCheck: () => null, rubric }),
       /needs MARVIN_PIPELINE_FAKE_CI/,
     );
   });
@@ -1223,6 +1239,142 @@ test("outside the sandbox a model override is refused, and no shim is written", 
   assert.equal(cmd.sandbox, undefined);
   assert.equal(existsSync(join(s.runDir, "sandbox-bin")), false);
   await waitFor(s.deps, spawned);
+});
+
+test("every child's settings carry the OS sandbox, with git's paths and a run npm cache (ADR-0061)", async () => {
+  const s = await prepared();
+  const run = { ...s.run, stage: "executing", iteration: 1 };
+  await withFake(s.runDir, "executor", DONE, async () => {
+    await waitFor(
+      s.deps,
+      s.deps.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("sb")),
+    );
+  });
+  const settings = JSON.parse(readFileSync(join(s.runDir, "executor.settings.json"), "utf8"));
+  const real = (p) => (p.startsWith("/") && existsSync(p) ? realpathSync(p) : p);
+  const common = realpathSync(join(s.repo, ".git"));
+  const { sandbox } = settings;
+  assert.equal(sandbox.enabled, true);
+  assert.equal(sandbox.failIfUnavailable, true);
+  assert.equal(sandbox.allowUnsandboxedCommands, false);
+  assert.equal(sandbox.autoAllowBashIfSandboxed, false);
+  assert.deepEqual(sandbox.network.allowedDomains, [
+    "github.com",
+    "api.github.com",
+    "registry.npmjs.org",
+  ]);
+  const writes = sandbox.filesystem.allowWrite.map(real);
+  for (const sub of ["objects", "refs/heads", "refs/remotes", "logs"])
+    assert.ok(writes.includes(join(common, sub)), sub);
+  assert.ok(
+    writes.some((p) => p.startsWith(join(common, "worktrees") + "/")),
+    "the worktree git dir",
+  );
+  assert.ok(!writes.includes(common), "never the whole common dir");
+  const cache = join(s.runDir, "npm-cache");
+  assert.ok(sandbox.filesystem.allowWrite.includes(cache));
+  assert.ok(!sandbox.filesystem.allowWrite.includes(s.runDir), "the run dir stays closed");
+  assert.ok(sandbox.filesystem.denyRead.includes("~/.ssh"));
+  assert.ok(
+    !sandbox.filesystem.denyRead.includes("~/.config/gh"),
+    "no token, so gh's own login stays",
+  );
+  assert.equal(command(s.runDir, "r1-executor-1").env.npm_config_cache, cache);
+});
+
+test("a child handed GH_TOKEN cannot read gh's stored login", async () => {
+  const s = await prepared({ config: { pipeline: { github: { token_command: "echo tok" } } } });
+  const run = { ...s.run, stage: "executing", iteration: 1 };
+  await withFake(s.runDir, "executor", DONE, async () => {
+    await waitFor(
+      s.deps,
+      s.deps.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("tok")),
+    );
+  });
+  const { sandbox } = JSON.parse(readFileSync(join(s.runDir, "executor.settings.json"), "utf8"));
+  assert.ok(sandbox.filesystem.denyRead.includes("~/.config/gh"));
+});
+
+test("a project's own allowlist replaces the default one", async () => {
+  const s = await prepared({
+    config: {
+      pipeline: {
+        child_sandbox: {
+          allowed_domains: ["api.github.com", "*.internal.example:8443"],
+          allow_write: [],
+        },
+      },
+    },
+  });
+  const run = { ...s.run, stage: "executing", iteration: 1 };
+  await withFake(s.runDir, "executor", DONE, async () => {
+    await waitFor(
+      s.deps,
+      s.deps.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("own")),
+    );
+  });
+  const { sandbox } = JSON.parse(readFileSync(join(s.runDir, "executor.settings.json"), "utf8"));
+  assert.deepEqual(sandbox.network.allowedDomains, ["api.github.com", "*.internal.example:8443"]);
+  assert.equal(sandbox.filesystem.allowWrite.length, 6, "git's five paths and the npm cache");
+});
+
+test("a host without the sandbox stops the run at prepare, before the bootstrap", async () => {
+  const marker = "bootstrap-ran";
+  const s = setup({
+    config: { pipeline: { bootstrap: `touch ${marker}` } },
+    options: { osSandboxCheck: () => "no bwrap here" },
+  });
+  await assert.rejects(s.deps.prepare(s.run), /cannot sandbox its children: no bwrap here/);
+  assert.equal(existsSync(join(s.runDir, "bootstrap.json")), false);
+});
+
+test("a real child on a host without the sandbox is refused before it launches", async () => {
+  // Prepared on a host that could sandbox, resumed by an engine on one that cannot.
+  const s = await prepared();
+  const fresh = createRuntime({
+    runDir: s.runDir,
+    pluginRoot,
+    rubric,
+    config: Config.parse({}),
+    pollMs: 20,
+    osSandboxCheck: () => "no bwrap here",
+  });
+  const run = { ...s.run, stage: "executing", iteration: 1 };
+  assert.throws(
+    () => fresh.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("nosb")),
+    /cannot launch executor in the OS sandbox: no bwrap here/,
+  );
+  assert.equal(existsSync(join(s.runDir, "r1-executor-1.command.json")), false);
+  // A faked child runs no Bash, so the host does not matter to it.
+  await withFake(s.runDir, "executor", DONE, async () => {
+    const done = await waitFor(
+      fresh,
+      fresh.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("nosb-fake")),
+    );
+    assert.equal(done.obs.result.outcome, "done");
+  });
+});
+
+test("a project that turns the sandbox off launches unsandboxed children and is told once", async () => {
+  const s = await prepared({
+    config: { pipeline: { child_sandbox: { enabled: false } } },
+    options: { osSandboxCheck: () => "never asked" },
+  });
+  const run = { ...s.run, stage: "executing", iteration: 1 };
+  await withFake(s.runDir, "executor", DONE, async () => {
+    await waitFor(
+      s.deps,
+      s.deps.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("off1")),
+    );
+    await waitFor(
+      s.deps,
+      s.deps.spawnChild(run, spawnAction("executor", 2, EXECUTOR_CONTEXT), step("off2")),
+    );
+  });
+  const settings = JSON.parse(readFileSync(join(s.runDir, "executor.settings.json"), "utf8"));
+  assert.equal(settings.sandbox, undefined);
+  const told = events(s.runDir).filter((e) => /child_sandbox\.enabled is false/.test(e.text ?? ""));
+  assert.equal(told.length, 1);
 });
 
 test("a crash retry of the same iteration writes files of its own", async () => {
@@ -2027,6 +2179,7 @@ test("a relative run dir is made absolute before any child is told where its fil
   const deps = createRuntime({
     runDir: relative(process.cwd(), s.runDir),
     pluginRoot,
+    osSandboxCheck: () => null,
     rubric,
     config: Config.parse({}),
     pollMs: 20,
@@ -2461,11 +2614,14 @@ test("a stalled child's process group is signalled only while the run's wrapper 
 
 test("the judge comes from MARVIN_PIPELINE_JUDGE and MARVIN_PIPELINE_FIXTURES", () => {
   const runDir = mkdtempSync(join(tmpdir(), "pipe-run-"));
-  assert.equal(createRuntime({ runDir, pluginRoot, rubric }).judge, "files");
+  assert.equal(
+    createRuntime({ runDir, pluginRoot, osSandboxCheck: () => null, rubric }).judge,
+    "files",
+  );
   process.env.MARVIN_PIPELINE_JUDGE = "fixtures";
   process.env.MARVIN_PIPELINE_FIXTURES = "/fixtures";
   try {
-    const deps = createRuntime({ runDir, pluginRoot, rubric });
+    const deps = createRuntime({ runDir, pluginRoot, osSandboxCheck: () => null, rubric });
     assert.deepEqual([deps.judge, deps.fixturesDir], ["fixtures", "/fixtures"]);
   } finally {
     delete process.env.MARVIN_PIPELINE_JUDGE;

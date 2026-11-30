@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import { setTimeout as setTimeout$1 } from 'timers/promises';
 import { parseArgs, isDeepStrictEqual } from 'util';
 import { randomBytes, randomUUID, createHash } from 'crypto';
-import { tmpdir, homedir } from 'os';
+import { tmpdir, homedir, release } from 'os';
 import { Script, createContext } from 'vm';
 import 'process';
 
@@ -18974,26 +18974,26 @@ function initRun(o) {
     updatedAt: ts
   });
 }
-function saveRun(dir, run2) {
+function saveRun(dir, run3) {
   mkdirPrivate(dir);
   const target = join(dir, "run.json");
   const tmp = `${target}.${process.pid}.tmp`;
-  writeFileSync(tmp, `${JSON.stringify(Run.parse(run2), null, 2)}
+  writeFileSync(tmp, `${JSON.stringify(Run.parse(run3), null, 2)}
 `);
   renameSync(tmp, target);
 }
 function loadRun(dir) {
   return Run.parse(JSON.parse(readFileSync(join(dir, "run.json"), "utf8")));
 }
-function transition(run2, to, now, reason2) {
+function transition(run3, to, now, reason2) {
   if (to === "halted") {
-    if (run2.stage === "done" || run2.stage === "halted")
-      throw new Error(`cannot halt a run in stage ${run2.stage}`);
+    if (run3.stage === "done" || run3.stage === "halted")
+      throw new Error(`cannot halt a run in stage ${run3.stage}`);
     if (!reason2) throw new Error("halting requires a reason");
-    return { ...run2, stage: to, haltReason: reason2, updatedAt: now.toISOString() };
+    return { ...run3, stage: to, haltReason: reason2, updatedAt: now.toISOString() };
   }
-  if (!NEXT[run2.stage].includes(to)) throw new Error(`illegal transition ${run2.stage} -> ${to}`);
-  return { ...run2, stage: to, updatedAt: now.toISOString() };
+  if (!NEXT[run3.stage].includes(to)) throw new Error(`illegal transition ${run3.stage} -> ${to}`);
+  return { ...run3, stage: to, updatedAt: now.toISOString() };
 }
 var EventKind = external_exports.enum([
   "stage",
@@ -19016,14 +19016,14 @@ function childKey(before, name) {
   return attempt === 1 ? name : `${name}.${attempt}`;
 }
 var ORCHESTRATOR_FILE = "orchestrator.txt";
-function orchestratorOf(runDir, run2) {
+function orchestratorOf(runDir, run3) {
   let text2;
   try {
     text2 = readFileSync(join(runDir, ORCHESTRATOR_FILE), "utf8").trim();
   } catch {
-    return run2.orchestratorName;
+    return run3.orchestratorName;
   }
-  return text2 === "" ? run2.orchestratorName : text2;
+  return text2 === "" ? run3.orchestratorName : text2;
 }
 
 // src/pipeline/assess.ts
@@ -19290,10 +19290,10 @@ function enforceVerifierFloor(executor, verifier) {
   return { model, effort };
 }
 var fingerprint = (f) => `${f.category}|${f.file ?? ""}|${f.criterion ?? ""}`;
-var shouldAuthorTests = (run2, r) => assignmentFor(run2.tier ?? run2.stageA, "test-author", 0, r) !== "skip";
-var criticCap = (run2, r) => (run2.tier ?? run2.stageA) === "light" ? r.caps.spec_critic.light : r.caps.spec_critic.default;
-function previewAssignments(run2, r) {
-  const tier = run2.tier ?? run2.stageA;
+var shouldAuthorTests = (run3, r) => assignmentFor(run3.tier ?? run3.stageA, "test-author", 0, r) !== "skip";
+var criticCap = (run3, r) => (run3.tier ?? run3.stageA) === "light" ? r.caps.spec_critic.light : r.caps.spec_critic.default;
+function previewAssignments(run3, r) {
+  const tier = run3.tier ?? run3.stageA;
   const show = (a) => a === "skip" ? "skip" : `${a.model}/${a.effort}`;
   const executor = assignmentFor(tier, "executor", 0, r);
   return {
@@ -20160,10 +20160,10 @@ var relevantTail = (s) => {
   const errors = lines.filter((l) => /\berror\b|\bfail(ed|ure)?\b|✗|×/i.test(l)).slice(-20);
   return (errors.length ? errors : lines.slice(-40)).join("\n");
 };
-async function runGates(commands, cwd, run2, timeoutMs, signal, failedOutput) {
+async function runGates(commands, cwd, run3, timeoutMs, signal, failedOutput) {
   const once = async (command) => {
     signal?.throwIfAborted();
-    const result = await run2(command, cwd, timeoutMs, signal);
+    const result = await run3(command, cwd, timeoutMs, signal);
     signal?.throwIfAborted();
     return result;
   };
@@ -20406,7 +20406,7 @@ function isolatedGit(worktree, gitDir, extraEnv = {}) {
   const env = hardenedGitEnv(extraEnv);
   env.GIT_DIR = gitDir;
   env.GIT_WORK_TREE = worktree;
-  const run2 = (args, input) => execFileSync("git", [...HARDENED_GIT_OPTIONS, "-c", "core.quotePath=false", ...args], {
+  const run3 = (args, input) => execFileSync("git", [...HARDENED_GIT_OPTIONS, "-c", "core.quotePath=false", ...args], {
     cwd: worktree,
     env,
     maxBuffer: MAX_BUFFER,
@@ -20414,9 +20414,9 @@ function isolatedGit(worktree, gitDir, extraEnv = {}) {
     stdio: [input === void 0 ? "ignore" : "pipe", "pipe", "pipe"]
   });
   return {
-    text: (...args) => run2(args).toString("utf8"),
-    bytes: (...args) => run2(args),
-    textIn: (input, ...args) => run2(args, input).toString("utf8")
+    text: (...args) => run3(args).toString("utf8"),
+    bytes: (...args) => run3(args),
+    textIn: (input, ...args) => run3(args, input).toString("utf8")
   };
 }
 function snapshotProtected(worktree, gitDir, patterns) {
@@ -21461,7 +21461,7 @@ function diffGitCommon(before, after) {
 }
 
 // src/pipeline/seal.ts
-var isReseal = (run2) => run2.iteration > 0;
+var isReseal = (run3) => run3.iteration > 0;
 var FILE = "{file}";
 var FOREIGN_PLACEHOLDERS = ["{name}", "{ref}", "{path}"];
 var NOT_ONE_WORD = /[`\r\n]|\$\(|<<|#/;
@@ -21678,14 +21678,14 @@ function listFiles(worktree) {
 }
 var fold = (s) => s.normalize("NFC").toLowerCase();
 function gitWouldRewrite(worktree, path) {
-  const run2 = (...args) => spawnSync("git", [...HARDENED_GIT_OPTIONS, "hash-object", ...args, "--", path], {
+  const run3 = (...args) => spawnSync("git", [...HARDENED_GIT_OPTIONS, "hash-object", ...args, "--", path], {
     cwd: worktree,
     env: hardenedGitEnv(),
     maxBuffer: MAX_BUFFER2,
     encoding: "utf8"
   });
-  const filtered = run2(`--path=${path}`);
-  const raw = run2("--no-filters");
+  const filtered = run3(`--path=${path}`);
+  const raw = run3("--no-filters");
   if (filtered.error || raw.error || filtered.status !== 0 || raw.status !== 0) return true;
   if (/^(error|fatal):/m.test(`${filtered.stderr}${raw.stderr}`)) return true;
   return filtered.stdout.trim() !== raw.stdout.trim();
@@ -22153,12 +22153,12 @@ function sessionCostUsd(children) {
   }
   return out;
 }
-function aggregate(run2, events) {
-  const prints = run2.rejections.flatMap((r) => r.fingerprints);
+function aggregate(run3, events) {
+  const prints = run3.rejections.flatMap((r) => r.fingerprints);
   const answers2 = events.filter((e) => e.kind === "answer");
-  const charged = sessionCostUsd(run2.children);
+  const charged = sessionCostUsd(run3.children);
   const perRole = /* @__PURE__ */ new Map();
-  for (const c of run2.children) {
+  for (const c of run3.children) {
     const cur = perRole.get(c.role) ?? { costUsd: 0, cacheReadTokens: 0 };
     perRole.set(c.role, {
       costUsd: cur.costUsd + (charged.get(c) ?? 0),
@@ -22166,11 +22166,11 @@ function aggregate(run2, events) {
     });
   }
   return {
-    tier: run2.tier,
-    tierReasons: run2.tierReasons,
-    iterations: run2.iteration,
-    rung: run2.rung,
-    rejections: run2.rejections,
+    tier: run3.tier,
+    tierReasons: run3.tierReasons,
+    iterations: run3.iteration,
+    rung: run3.rung,
+    rejections: run3.rejections,
     findingCategories: [...new Set(prints.map((p) => p.split("|")[0] ?? "").filter(Boolean))],
     repeatedFingerprints: [...new Set(prints.filter((p, i) => prints.indexOf(p) !== i))],
     questions: {
@@ -22178,17 +22178,17 @@ function aggregate(run2, events) {
       byUser: answers2.filter((e) => e.data?.answeredBy === "user").length
     },
     perRole: [...perRole.entries()].map(([role, v]) => ({ role, ...v })),
-    halted: run2.haltReason,
-    assumptions: run2.assumptions
+    halted: run3.haltReason,
+    assumptions: run3.assumptions
   };
 }
-function calibrationRecord(run2, agg, exposedLessons) {
+function calibrationRecord(run3, agg, exposedLessons) {
   return {
-    ts: run2.updatedAt,
-    runId: run2.id,
-    tier: run2.tier,
-    stageA: run2.stageA,
-    signalsReasons: run2.tierReasons,
+    ts: run3.updatedAt,
+    runId: run3.id,
+    tier: run3.tier,
+    stageA: run3.stageA,
+    signalsReasons: run3.tierReasons,
     aggregate: agg,
     findingCategories: agg.findingCategories,
     exposedLessons: [...exposedLessons]
@@ -22876,12 +22876,12 @@ function codeSpanPaths(body) {
   ).join("");
 }
 function finalizeRun(o) {
-  const { run: run2 } = o;
-  if (!PLAIN_TOKEN.test(run2.id))
-    throw new Error(`run id is not a plain token: ${JSON.stringify(run2.id)}`);
+  const { run: run3 } = o;
+  if (!PLAIN_TOKEN.test(run3.id))
+    throw new Error(`run id is not a plain token: ${JSON.stringify(run3.id)}`);
   const retro = o.retro === null ? NO_RETRO : parseRetro(o.retro);
-  const record2 = calibrationRecord(run2, aggregate(run2, o.events), o.exposedLessons);
-  if (run2.prUrl === null || run2.haltReason !== null) {
+  const record2 = calibrationRecord(run3, aggregate(run3, o.events), o.exposedLessons);
+  if (run3.prUrl === null || run3.haltReason !== null) {
     assertRunDirTargets(o.runDir, retro);
     assertPlain(o.runDir, "retro-output.json");
     assertPlain(o.runDir, "calibration.json");
@@ -22892,7 +22892,7 @@ function finalizeRun(o) {
 `);
     return { shipped: false, commit: null, pushed: false, written: [], metricsRecord: null };
   }
-  const { branch, specPath } = run2;
+  const { branch, specPath } = run3;
   const { worktree } = o;
   if (branch === null || !isSafeBranchRef(branch)) {
     throw new Error(`run branch is not a safe ref: ${String(branch)}`);
@@ -22907,7 +22907,7 @@ function finalizeRun(o) {
     throw new Error("expectedHead must be the 40-hex SHA of the commit the last gate approved");
   }
   const abs = (rel) => join(worktree, rel);
-  const recordPath = calibrationPath(run2.id);
+  const recordPath = calibrationPath(run3.id);
   const targets = [specPath, CHECKS_PATH, recordPath, MEMORY_INDEX_PATH];
   for (const rel of targets) assertPlain(worktree, rel);
   assertPlain(worktree, CALIBRATION_DIR);
@@ -22935,9 +22935,9 @@ function finalizeRun(o) {
   if (specBase === null) throw new Error(`spec ${specPath} is not committed at ${headSha2}`);
   const specText2 = specBase.toString("utf8");
   const shipped = finalizeSpec(specText2, {
-    pr: run2.prUrl,
-    iterations: run2.iteration,
-    runId: run2.id
+    pr: run3.prUrl,
+    iterations: run3.iteration,
+    runId: run3.id
   });
   const slug = specSlug(parseFrontmatter(specText2).frontmatter.slug, specPath);
   const checksBase = committedFile(git4, headSha2, CHECKS_PATH)?.toString("utf8") ?? null;
@@ -22961,7 +22961,7 @@ function finalizeRun(o) {
       mkdirSync(dirname(join(scratch, entry.path)), { recursive: true });
       writeFileSync(join(scratch, entry.path), content);
     }
-    const sink = o.addLesson ?? lessonStoreSink(`pipeline:${run2.id}`);
+    const sink = o.addLesson ?? lessonStoreSink(`pipeline:${run3.id}`);
     writeRunDirFiles(o.runDir, retro);
     const lessons = addLessons(scratch, o.runDir, retro.lessons, sink);
     writeWhole(
@@ -23038,7 +23038,7 @@ function finalizeRun(o) {
     if (changed.length > 0) {
       plumbing.textIn(indexInfo, "update-index", "-z", "--index-info");
       const tree = plumbing.text("write-tree").trim();
-      const subject = `chore(${slug}): ship spec; lessons and calibration from run ${run2.id}`;
+      const subject = `chore(${slug}): ship spec; lessons and calibration from run ${run3.id}`;
       newCommit = git4.text("commit-tree", tree, "-p", headSha2, "-m", subject, "-m", COMMIT_TRAILER).trim();
       writeWhole(
         o.runDir,
@@ -23561,7 +23561,7 @@ var UsageLimitError = class extends Error {
 var LIMIT_TEXT = /usage limit|rate limit|limit reached|out of extra usage/i;
 function llmJudge(o) {
   modelFamily(o.model);
-  const run2 = o.runClaude ?? spawnClaude;
+  const run3 = o.runClaude ?? spawnClaude;
   let calls = 0;
   return {
     name: "llm",
@@ -23629,7 +23629,7 @@ function llmJudge(o) {
         "ListAgents"
       ];
       mkdirSync(o.workDir, { recursive: true });
-      const stdout = await run2(argv, o.workDir);
+      const stdout = await run3(argv, o.workDir);
       const line = stdout.trim().split("\n").filter(Boolean).at(-1) ?? "";
       let result;
       try {
@@ -23710,28 +23710,28 @@ async function decideJudgment(kind, payload, ctx) {
       };
   }
 }
-function runMetrics(run2) {
+function runMetrics(run3) {
   const perRole = {};
   for (const role of ROLES) perRole[role] = { children: 0, costUsd: 0, cacheReadTokens: 0 };
-  const charged = sessionCostUsd(run2.children);
-  for (const c of run2.children) {
+  const charged = sessionCostUsd(run3.children);
+  for (const c of run3.children) {
     const m = perRole[c.role] ?? { children: 0, costUsd: 0, cacheReadTokens: 0 };
     m.children += 1;
     m.costUsd += charged.get(c) ?? 0;
     m.cacheReadTokens += c.cacheReadTokens ?? 0;
     perRole[c.role] = m;
   }
-  const count3 = (source) => run2.rejections.filter((r) => r.source === source).length;
+  const count3 = (source) => run3.rejections.filter((r) => r.source === source).length;
   const executors = new Set(
-    run2.children.filter((c) => c.role === "executor").map((c) => c.iteration)
+    run3.children.filter((c) => c.role === "executor").map((c) => c.iteration)
   );
   return {
-    stage: run2.stage,
-    haltReason: run2.haltReason,
-    tierAssigned: run2.tier,
-    gatesGreen: run2.gateReport?.passed === true,
+    stage: run3.stage,
+    haltReason: run3.haltReason,
+    tierAssigned: run3.tier,
+    gatesGreen: run3.gateReport?.passed === true,
     rejections: {
-      total: run2.rejections.length,
+      total: run3.rejections.length,
       gate: count3("gate"),
       verifier: count3("verifier"),
       ci: count3("ci")
@@ -23740,7 +23740,7 @@ function runMetrics(run2) {
     perRole,
     totalCostUsd: round4(Object.values(perRole).reduce((s, m) => s + m.costUsd, 0)),
     cacheReadTokens: Object.values(perRole).reduce((s, m) => s + m.cacheReadTokens, 0),
-    limited: run2.children.some((c) => c.status === "limited")
+    limited: run3.children.some((c) => c.status === "limited")
   };
 }
 var round4 = (n) => Math.round(n * 1e4) / 1e4;
@@ -24159,7 +24159,7 @@ async function runOne(x) {
   let limited = false;
   let restarts = 0;
   const readRun = () => loadRun(runDir);
-  const spent = (run3) => run3.children.reduce((s, c) => s + (c.costUsd ?? 0), 0);
+  const spent = (run4) => run4.children.reduce((s, c) => s + (c.costUsd ?? 0), 0);
   const killAll = (reason2) => {
     abortReason = reason2;
     log(`${task.id} #${repeat}: aborting: ${reason2}`);
@@ -24223,8 +24223,8 @@ async function runOne(x) {
       }
       if (head === "STAGE" && (rest[0] === "ready" || rest[0] === "done")) break loop;
       if (head === "ENGINE" && rest[0] === "down") {
-        const run4 = readRun();
-        if (run4.stage === "ready" || run4.stage === "done") break loop;
+        const run5 = readRun();
+        if (run5.stage === "ready" || run5.stage === "done") break loop;
         if (++restarts > 3) {
           killAll("the engine kept failing");
           break loop;
@@ -24236,10 +24236,10 @@ async function runOne(x) {
         }
       }
     }
-    const run3 = readRun();
-    if (run3.stage === "ready" || run3.stage === "done") break;
-    if (spent(run3) > maxUsd) {
-      killAll(`notional cost ${usd(spent(run3))} over the ${usd(maxUsd)} cap`);
+    const run4 = readRun();
+    if (run4.stage === "ready" || run4.stage === "done") break;
+    if (spent(run4) > maxUsd) {
+      killAll(`notional cost ${usd(spent(run4))} over the ${usd(maxUsd)} cap`);
       break;
     }
     if (Date.now() - started > maxMs) {
@@ -24249,11 +24249,11 @@ async function runOne(x) {
   }
   const wallMs = Date.now() - started;
   if (abortReason !== null) await new Promise((r) => setTimeout(r, 1e3));
-  const run2 = readRun();
-  const m = runMetrics(run2);
-  const outcome = limited || m.limited ? "limited" : abortReason !== null ? "aborted" : run2.stage === "ready" ? "ready" : run2.stage === "done" ? "done" : "error";
+  const run3 = readRun();
+  const m = runMetrics(run3);
+  const outcome = limited || m.limited ? "limited" : abortReason !== null ? "aborted" : run3.stage === "ready" ? "ready" : run3.stage === "done" ? "done" : "error";
   const hidden = runHiddenTests({
-    worktree: run2.worktree,
+    worktree: run3.worktree,
     replayRepo: x.replayRepo,
     reference,
     paths: task.hidden_tests,
@@ -24263,7 +24263,7 @@ async function runOne(x) {
   return {
     task: task.id,
     repeat,
-    runId: run2.id,
+    runId: run3.id,
     outcome,
     stage: m.stage,
     haltReason: m.haltReason,
@@ -24491,7 +24491,7 @@ function parseOutput(schema, result) {
   }
   return { data: parsed.data };
 }
-function readOutput(role, result, run2) {
+function readOutput(role, result, run3) {
   switch (role) {
     case "planner": {
       const r = parseOutput(PlannerOutput, result);
@@ -24504,7 +24504,7 @@ function readOutput(role, result, run2) {
     case "executor": {
       const r = parseOutput(ExecutorOutput, result);
       if ("issue" in r) return r;
-      if (r.data.status === "done" && !r.data.pr_url && run2.prUrl === null) {
+      if (r.data.status === "done" && !r.data.pr_url && run3.prUrl === null) {
         return { issue: "pr_url: done without a pull request, and the run has none" };
       }
       return { role, data: r.data };
@@ -24527,8 +24527,8 @@ var SpawnRecord = external_exports.object({
   context: external_exports.record(external_exports.string(), external_exports.string()),
   resume: external_exports.boolean()
 });
-function lastSpawnOf(run2, role) {
-  const parsed = SpawnRecord.safeParse(run2.lastSpawn[role]);
+function lastSpawnOf(run3, role) {
+  const parsed = SpawnRecord.safeParse(run3.lastSpawn[role]);
   if (!parsed.success || parsed.data.role !== role) {
     throw new Error(`no previous spawn for ${role}`);
   }
@@ -24592,15 +24592,15 @@ function findingsText(fs) {
   evidence: ${f.evidence}`
   ).join("\n");
 }
-function decide(run2, obs, rubric, now) {
-  const decision = step(run2, obs, rubric, now);
+function decide(run3, obs, rubric, now) {
+  const decision = step(run3, obs, rubric, now);
   const spawns = decision.actions.filter((a) => a.kind === "spawn");
   if (spawns.length === 0) return decision;
   const lastSpawn = { ...decision.run.lastSpawn };
   for (const s of spawns) lastSpawn[s.role] = { ...structuredClone(s) };
   return { run: { ...decision.run, lastSpawn }, actions: decision.actions };
 }
-function step(run2, obs, rubric, now) {
+function step(run3, obs, rubric, now) {
   const go = (r, to, reason2) => {
     const next = transition(r, to, now, reason2);
     return to === "ci_wait" || to === "finalizing" ? next : { ...next, ciSince: null };
@@ -24811,7 +24811,7 @@ function step(run2, obs, rubric, now) {
   };
   if ((obs.kind === "gate" || obs.kind === "seal") && obs.leaked?.length) {
     const role = obs.kind === "gate" ? "executor" : "test-author";
-    return ask({ ...run2, haltRole: role }, "halt", {
+    return ask({ ...run3, haltRole: role }, "halt", {
       reason: `the ${obs.kind} stage changed the repository's shared git dir`,
       detail: obs.leaked
     });
@@ -24822,25 +24822,25 @@ function step(run2, obs, rubric, now) {
     const { role, result } = child;
     if (result.outcome === "running") throw new Error(`${role} is still running`);
     if (child.leaked?.length) {
-      return ask({ ...run2, haltRole: role }, "halt", {
+      return ask({ ...run3, haltRole: role }, "halt", {
         reason: `${role} wrote outside its worktree`,
         detail: child.leaked
       });
     }
     if (child.mutated?.length) {
-      return ask({ ...run2, haltRole: role }, "halt", {
+      return ask({ ...run3, haltRole: role }, "halt", {
         reason: `${role} mutated the tree`,
         detail: child.mutated
       });
     }
-    if (STAGE_OF[role] !== run2.stage) {
-      throw new Error(`no rule for stage ${run2.stage} and ${role} result`);
+    if (STAGE_OF[role] !== run3.stage) {
+      throw new Error(`no rule for stage ${run3.stage} and ${role} result`);
     }
     let fault = null;
     if (CHILD_FAULTS.has(result.outcome)) {
       fault = { kind: result.outcome, reason: `${role} ${result.outcome}`, detail: result.detail };
     } else {
-      const read = readOutput(role, result, run2);
+      const read = readOutput(role, result, run3);
       if ("issue" in read) {
         fault = {
           kind: "invalid",
@@ -24850,13 +24850,13 @@ function step(run2, obs, rubric, now) {
       } else output = read;
     }
     if (fault) {
-      const tries = run2.retries[role] ?? 0;
+      const tries = run3.retries[role] ?? 0;
       const spent = tries >= rubric.caps.child_retries;
       if (fault.kind !== "limited" && isLaunchFault(result)) {
-        const launches = run2.retries[launchFaults(role)] ?? 0;
+        const launches = run3.retries[launchFaults(role)] ?? 0;
         if (launches < rubric.caps.launch_retries) {
           const until = new Date(now.getTime() + LAUNCH_BACKOFF_MS * 2 ** launches);
-          const r2 = { ...run2, retries: { ...run2.retries, [launchFaults(role)]: launches + 1 } };
+          const r2 = { ...run3, retries: { ...run3.retries, [launchFaults(role)]: launches + 1 } };
           return {
             run: r2,
             actions: [
@@ -24864,28 +24864,28 @@ function step(run2, obs, rubric, now) {
                 kind: "notify",
                 text: `${role} could not start (${fault.detail || "no output"}); retrying at ${until.toISOString()} (${launches + 1} of ${rubric.caps.launch_retries})`
               },
-              { ...lastSpawnOf(run2, role), notBefore: until.toISOString() }
+              { ...lastSpawnOf(run3, role), notBefore: until.toISOString() }
             ]
           };
         }
       }
       if (role === "retro" && (spent || fault.kind === "limited")) {
         return {
-          run: go(run2, "finalizing"),
+          run: go(run3, "finalizing"),
           actions: [{ kind: "work", work: "finalize", data: { retro: null } }]
         };
       }
       if (fault.kind === "limited") {
-        const waits = run2.retries[limitWaits(role)] ?? 0;
+        const waits = run3.retries[limitWaits(role)] ?? 0;
         const named = limitResetAt(fault.detail, now);
         const until = named ?? new Date(now.getTime() + rubric.caps.limit_wait_minutes * 6e4);
         if (waits >= rubric.caps.limit_retries || until.getTime() - now.getTime() > LIMIT_MAX_WAIT_MS) {
-          return ask({ ...run2, haltRole: role }, "halt", {
+          return ask({ ...run3, haltRole: role }, "halt", {
             reason: fault.reason,
             detail: fault.detail
           });
         }
-        const r2 = { ...run2, retries: { ...run2.retries, [limitWaits(role)]: waits + 1 } };
+        const r2 = { ...run3, retries: { ...run3.retries, [limitWaits(role)]: waits + 1 } };
         return {
           run: r2,
           actions: [
@@ -24893,37 +24893,37 @@ function step(run2, obs, rubric, now) {
               kind: "notify",
               text: `${role} hit a usage limit; retrying at ${until.toISOString()} (${waits + 1} of ${rubric.caps.limit_retries})`
             },
-            { ...lastSpawnOf(run2, role), notBefore: until.toISOString() }
+            { ...lastSpawnOf(run3, role), notBefore: until.toISOString() }
           ]
         };
       }
       if (spent) {
-        return ask({ ...run2, haltRole: role }, "halt", {
+        return ask({ ...run3, haltRole: role }, "halt", {
           reason: fault.reason,
           detail: fault.detail
         });
       }
-      const r = { ...run2, retries: { ...run2.retries, [role]: tries + 1 } };
+      const r = { ...run3, retries: { ...run3.retries, [role]: tries + 1 } };
       const refused2 = (fault.kind === "invalid" || fault.kind === "crashed") && result.structured !== null && result.sessionId !== null && fault.detail !== "";
       return {
         run: r,
         actions: [
-          refused2 ? spawn5(r, role, { message: refusalMessage(role, fault.detail) }, true) : lastSpawnOf(run2, role)
+          refused2 ? spawn5(r, role, { message: refusalMessage(role, fault.detail) }, true) : lastSpawnOf(run3, role)
         ]
       };
     }
   }
   if (obs.kind === "answer" && obs.judgment === "halt") {
-    if (obs.answer.kind === "cancel") return cancel2(run2, obs.answer.reason);
+    if (obs.answer.kind === "cancel") return cancel2(run3, obs.answer.reason);
     if (obs.answer.kind !== "retry") {
       throw new Error(`a halt cannot be answered with ${obs.answer.kind}`);
     }
-    return retryHalt(run2);
+    return retryHalt(run3);
   }
-  switch (run2.stage) {
+  switch (run3.stage) {
     case "intake":
       if (obs.kind === "start") {
-        const r = go(run2, "planning");
+        const r = go(run3, "planning");
         return {
           run: r,
           actions: [
@@ -24937,9 +24937,9 @@ function step(run2, obs, rubric, now) {
       const out = output.data;
       if (out.status === "needs_input") {
         const cap = rubric.caps.planner_questions;
-        if (run2.questionsAnswered + out.questions.length > cap) {
-          if (run2.questionsAnswered > cap) {
-            return ask({ ...run2, haltRole: "planner" }, "halt", {
+        if (run3.questionsAnswered + out.questions.length > cap) {
+          if (run3.questionsAnswered > cap) {
+            return ask({ ...run3, haltRole: "planner" }, "halt", {
               reason: "planner kept asking past the question cap",
               detail: out.questions
             });
@@ -24948,9 +24948,9 @@ function step(run2, obs, rubric, now) {
             (q) => `${q.id}: ${q.recommendation} (recommendation accepted: question cap reached)`
           );
           const r2 = {
-            ...run2,
-            questionsAnswered: run2.questionsAnswered + out.questions.length,
-            assumptions: unique([...run2.assumptions, ...lines])
+            ...run3,
+            questionsAnswered: run3.questionsAnswered + out.questions.length,
+            assumptions: unique([...run3.assumptions, ...lines])
           };
           return {
             run: r2,
@@ -24959,20 +24959,20 @@ ${lines.join("\n")}` }, true)]
           };
         }
         return ask(
-          go({ ...run2, awaitingRole: "planner" }, "awaiting_answer"),
+          go({ ...run3, awaitingRole: "planner" }, "awaiting_answer"),
           "planner_questions",
           { questions: out.questions }
         );
       }
       if (child?.dorFailures) {
-        const tries = run2.retries[DOR_ROUNDS] ?? 0;
+        const tries = run3.retries[DOR_ROUNDS] ?? 0;
         if (tries >= rubric.caps.dor_rounds) {
-          return ask({ ...run2, haltRole: "planner" }, "halt", {
+          return ask({ ...run3, haltRole: "planner" }, "halt", {
             reason: "planner's spec fails the Definition of Ready",
             detail: { spec: out.spec?.path, failures: child.dorFailures }
           });
         }
-        const r2 = { ...run2, retries: { ...run2.retries, [DOR_ROUNDS]: tries + 1 } };
+        const r2 = { ...run3, retries: { ...run3.retries, [DOR_ROUNDS]: tries + 1 } };
         const message = [
           `DEFINITION OF READY FAILED for ${out.spec?.path}:`,
           ...child.dorFailures.map((f) => `- ${f}`),
@@ -24983,9 +24983,9 @@ ${lines.join("\n")}` }, true)]
       }
       if (!child?.signals) throw new Error("spec_ready observation carries no signals");
       const { tier, reasons } = tierFor(child.signals, rubric);
-      const assumptions = unique([...run2.assumptions, ...out.assumptions]);
+      const assumptions = unique([...run3.assumptions, ...out.assumptions]);
       const r = go(
-        { ...run2, specPath: out.spec?.path ?? null, tier, tierReasons: reasons, assumptions },
+        { ...run3, specPath: out.spec?.path ?? null, tier, tierReasons: reasons, assumptions },
         "awaiting_approval"
       );
       return ask(r, "spec_approval", {
@@ -25000,13 +25000,13 @@ ${lines.join("\n")}` }, true)]
     }
     case "awaiting_answer": {
       if (obs.kind !== "answer") break;
-      const role = run2.awaitingRole ?? "planner";
+      const role = run3.awaitingRole ?? "planner";
       if (obs.judgment !== (role === "planner" ? "planner_questions" : "executor_questions")) break;
       const a = obs.answer;
-      if (a.kind === "cancel") return cancel2(run2, a.reason);
+      if (a.kind === "cancel") return cancel2(run3, a.reason);
       if (a.kind === "answers") {
         const r = go(
-          { ...run2, awaitingRole: null, questionsAnswered: run2.questionsAnswered + a.count },
+          { ...run3, awaitingRole: null, questionsAnswered: run3.questionsAnswered + a.count },
           role === "planner" ? "planning" : "executing"
         );
         return { run: r, actions: [spawn5(r, role, { message: `ANSWERS:
@@ -25014,7 +25014,7 @@ ${a.text}` }, true)] };
       }
       if (a.kind === "revise_tests" && role === "executor") {
         return reopenTests(
-          run2,
+          run3,
           a.text,
           "the sealed tests were revised too often",
           [a.text],
@@ -25036,12 +25036,12 @@ ${a.text}` }, true)] };
       if (obs.kind === "spec_commit") {
         const commit = obs.commit ?? "";
         if (!obs.ok || obs.reason !== null || !FULL_SHA4.test(commit)) {
-          return ask({ ...run2, haltRole: null }, "halt", {
+          return ask({ ...run3, haltRole: null }, "halt", {
             reason: "the approved spec was not committed",
             detail: obs.reason ?? (obs.ok ? "the spec commit reported success without a commit" : "the spec commit failed without a reason")
           });
         }
-        const committed = { ...run2, specCommit: commit };
+        const committed = { ...run3, specCommit: commit };
         const rename = { kind: "work", work: "rename_branch" };
         if (shouldAuthorTests(committed, rubric)) {
           const r2 = go(committed, "test_authoring");
@@ -25052,10 +25052,10 @@ ${a.text}` }, true)] };
       }
       if (obs.kind !== "answer" || obs.judgment !== "spec_approval") break;
       const a = obs.answer;
-      if (a.kind === "cancel") return cancel2(run2, a.reason);
+      if (a.kind === "cancel") return cancel2(run3, a.reason);
       if (a.kind === "changes") {
-        const { [DOR_ROUNDS]: _rounds, ...retries } = run2.retries;
-        const r = go({ ...run2, retries }, "planning");
+        const { [DOR_ROUNDS]: _rounds, ...retries } = run3.retries;
+        const r = go({ ...run3, retries }, "planning");
         return {
           run: r,
           actions: [spawn5(r, "planner", { message: `CHANGES REQUESTED:
@@ -25064,10 +25064,10 @@ ${a.text}` }, true)]
       }
       if (a.kind === "approve") {
         const tiered = a.tier ? {
-          ...run2,
+          ...run3,
           tier: a.tier,
-          tierReasons: [...run2.tierReasons, `override: ${a.reason ?? "orchestrator"}`]
-        } : run2;
+          tierReasons: [...run3.tierReasons, `override: ${a.reason ?? "orchestrator"}`]
+        } : run3;
         return { run: tiered, actions: [{ kind: "work", work: "commit_spec" }] };
       }
       break;
@@ -25075,23 +25075,23 @@ ${a.text}` }, true)]
     case "test_authoring": {
       if (output?.role === "test-author") {
         return {
-          run: run2,
+          run: run3,
           actions: [{ kind: "work", work: "seal", data: { tests: output.data.tests } }]
         };
       }
       if (obs.kind === "seal") {
         if (obs.ok === true && obs.reasons.length === 0 && obs.sealed.length > 0) {
           const r = go(
-            { ...run2, sealed: mergeSealed(run2.sealed, obs.sealed), iteration: run2.iteration + 1 },
+            { ...run3, sealed: mergeSealed(run3.sealed, obs.sealed), iteration: run3.iteration + 1 },
             "executing"
           );
           return {
             run: r,
-            actions: [spawn5(r, "executor", executorCtx(r, asFindings(run2.previousFindings)))]
+            actions: [spawn5(r, "executor", executorCtx(r, asFindings(run3.previousFindings)))]
           };
         }
         const reasons = obs.reasons.length ? obs.reasons : [obs.ok ? "seal reported success but sealed no tests" : "seal failed without a reason"];
-        return reopenTests(run2, reasons.join("\n"), "acceptance tests rejected", reasons);
+        return reopenTests(run3, reasons.join("\n"), "acceptance tests rejected", reasons);
       }
       break;
     }
@@ -25100,16 +25100,16 @@ ${a.text}` }, true)]
       const out = output.data;
       if (out.status === "needs_input") {
         const cap = rubric.caps.executor_questions;
-        if (run2.executorQuestionRounds >= cap) {
-          return ask({ ...run2, haltRole: "executor" }, "halt", {
+        if (run3.executorQuestionRounds >= cap) {
+          return ask({ ...run3, haltRole: "executor" }, "halt", {
             reason: `executor asked more than ${cap} times`,
             detail: { questions: out.questions, dispute: out.dispute ?? null }
           });
         }
-        const asking = { ...run2, awaitingRole: "executor" };
+        const asking = { ...run3, awaitingRole: "executor" };
         return ask(
           go(
-            { ...asking, executorQuestionRounds: run2.executorQuestionRounds + 1 },
+            { ...asking, executorQuestionRounds: run3.executorQuestionRounds + 1 },
             "awaiting_answer"
           ),
           "executor_questions",
@@ -25119,7 +25119,7 @@ ${a.text}` }, true)]
           }
         );
       }
-      const r = go({ ...run2, claims: out.claims, prUrl: out.pr_url ?? run2.prUrl }, "gating");
+      const r = go({ ...run3, claims: out.claims, prUrl: out.pr_url ?? run3.prUrl }, "gating");
       return { run: r, actions: [{ kind: "work", work: "gate" }] };
     }
     case "gating": {
@@ -25132,18 +25132,18 @@ ${a.text}` }, true)]
       const blockers = found.filter(blocking);
       const lost = blockers.filter((f) => SEAL_LOST.has(f.id));
       if (lost.length > 0) {
-        return ask({ ...run2, haltRole: null }, "halt", {
+        return ask({ ...run3, haltRole: null }, "halt", {
           reason: "the spec on the run branch is not the sealed spec, and an executor cannot seal",
           findings: lost
         });
       }
-      if (obs.report.passed !== true || blockers.length > 0) return reject(run2, "gate", blockers);
+      if (obs.report.passed !== true || blockers.length > 0) return reject(run3, "gate", blockers);
       const minors = asRecords(found);
       const r = go(
         {
-          ...run2,
+          ...run3,
           gateReport: obs.report,
-          minorFindings: [...run2.minorFindings, ...minors]
+          minorFindings: [...run3.minorFindings, ...minors]
         },
         "verifying"
       );
@@ -25156,16 +25156,16 @@ ${a.text}` }, true)]
       if (obs.kind === "answer") {
         if (obs.judgment !== "unverified") break;
         const a = obs.answer;
-        if (a.kind === "cancel") return cancel2(run2, a.reason);
+        if (a.kind === "cancel") return cancel2(run3, a.reason);
         if (a.kind === "proceed") {
           const reason2 = a.reason?.trim();
           if (!reason2) throw new Error("proceeding without verification evidence needs a reason");
           const assumptions = [
-            ...run2.assumptions,
+            ...run3.assumptions,
             `verification accepted without evidence: ${reason2}`
           ];
           return {
-            run: startClock(go({ ...run2, assumptions: unique(assumptions) }, "ci_wait")),
+            run: startClock(go({ ...run3, assumptions: unique(assumptions) }, "ci_wait")),
             actions: [
               { kind: "work", work: "ci" },
               { kind: "notify", text: "verification accepted without evidence; waiting for CI" }
@@ -25174,8 +25174,8 @@ ${a.text}` }, true)]
         }
         if (a.kind === "retry") {
           const r2 = {
-            ...run2,
-            retries: { ...run2.retries, unverified: (run2.retries.unverified ?? 0) + 1 }
+            ...run3,
+            retries: { ...run3.retries, unverified: (run3.retries.unverified ?? 0) + 1 }
           };
           return {
             run: r2,
@@ -25207,13 +25207,13 @@ ${a.text}` }, true)]
       const all = [...v.findings, ...unmet];
       const blockers = all.filter(blocking);
       const base = {
-        ...run2,
+        ...run3,
         minorFindings: [
-          ...run2.minorFindings,
+          ...run3.minorFindings,
           ...asRecords([...all.filter((f) => !blocking(f)), ...unverifiable])
         ]
       };
-      const sealedPaths = new Set(run2.sealed.map((s) => s.path));
+      const sealedPaths = new Set(run3.sealed.map((s) => s.path));
       const testFaults = blockers.filter(
         (f) => f.category === "test-quality" && f.file && sealedPaths.has(f.file)
       );
@@ -25228,7 +25228,7 @@ ${a.text}` }, true)]
       }
       if (blockers.length) return reject(base, "verifier", blockers);
       if (v.verdict !== "PASS") {
-        const tries = run2.retries.verifier ?? 0;
+        const tries = run3.retries.verifier ?? 0;
         if (tries >= rubric.caps.child_retries) {
           return ask({ ...base, haltRole: "verifier" }, "halt", {
             reason: "verifier returned FAIL without blocking findings"
@@ -25241,9 +25241,9 @@ ${a.text}` }, true)]
         };
       }
       const named = new Set(v.criteria.map((c) => c.id));
-      const missing = unique(run2.sealed.flatMap((s) => s.criteria)).filter((id) => !named.has(id));
+      const missing = unique(run3.sealed.flatMap((s) => s.criteria)).filter((id) => !named.has(id));
       if (!v.criteria.some((c) => c.result === "met") || missing.length > 0) {
-        if ((run2.retries.unverified ?? 0) >= rubric.caps.child_retries) {
+        if ((run3.retries.unverified ?? 0) >= rubric.caps.child_retries) {
           return ask({ ...base, haltRole: "verifier" }, "halt", {
             reason: "verifier PASS verified nothing, again after a retry",
             detail: { criteria: v.criteria, missing }
@@ -25256,7 +25256,7 @@ ${a.text}` }, true)]
         run: r,
         actions: [
           { kind: "work", work: "ci" },
-          { kind: "notify", text: `verifier PASS on iteration ${run2.iteration}` }
+          { kind: "notify", text: `verifier PASS on iteration ${run3.iteration}` }
         ]
       };
     }
@@ -25264,27 +25264,27 @@ ${a.text}` }, true)]
       if (obs.kind === "answer") {
         if (obs.judgment !== "no_ci") break;
         const a = obs.answer;
-        if (a.kind === "cancel") return cancel2(run2, a.reason);
-        if (a.kind === "proceed") return toRetro(run2);
+        if (a.kind === "cancel") return cancel2(run3, a.reason);
+        if (a.kind === "proceed") return toRetro(run3);
         if (a.kind === "wait") {
-          return { run: startClock(run2), actions: [{ kind: "work", work: "ci" }] };
+          return { run: startClock(run3), actions: [{ kind: "work", work: "ci" }] };
         }
         break;
       }
       if (obs.kind !== "ci") break;
-      if (obs.state === "pending") return pollCi(run2);
-      if (obs.state === "green" && obs.failing.length === 0) return toRetro(run2);
-      if (obs.state === "no_ci") return ask(run2, "no_ci", {});
+      if (obs.state === "pending") return pollCi(run3);
+      if (obs.state === "green" && obs.failing.length === 0) return toRetro(run3);
+      if (obs.state === "no_ci") return ask(run3, "no_ci", {});
       if (obs.state === "closed")
-        return ask({ ...run2, haltRole: null }, "halt", { reason: "PR was closed" });
+        return ask({ ...run3, haltRole: null }, "halt", { reason: "PR was closed" });
       const fs = obs.state === "conflict" ? [
         {
           id: "CI-conflict",
           severity: "blocker",
           category: "gate",
-          claim: `PR conflicts with ${run2.base}`,
+          claim: `PR conflicts with ${run3.base}`,
           evidence: "mergeable=CONFLICTING",
-          expected: `merge origin/${run2.base} into the branch (no rebase, no force-push) and resolve`
+          expected: `merge origin/${run3.base} into the branch (no rebase, no force-push) and resolve`
         }
       ] : obs.failing.map((name) => ({
         id: `CI-${name}`,
@@ -25295,12 +25295,12 @@ ${a.text}` }, true)]
         evidence: "see the PR checks",
         expected: `${name} green`
       }));
-      return reject(run2, "ci", fs);
+      return reject(run3, "ci", fs);
     }
     case "retro": {
       if (output?.role === "retro") {
         return {
-          run: go(run2, "finalizing"),
+          run: go(run3, "finalizing"),
           actions: [{ kind: "work", work: "finalize", data: { retro: child?.result.structured } }]
         };
       }
@@ -25310,13 +25310,13 @@ ${a.text}` }, true)]
       if (obs.kind === "answer") {
         if (obs.judgment !== "no_ci") break;
         const a = obs.answer;
-        if (a.kind === "cancel") return cancel2(run2, a.reason);
+        if (a.kind === "cancel") return cancel2(run3, a.reason);
         if (a.kind === "wait") {
-          return { run: startClock(run2), actions: [{ kind: "work", work: "ci" }] };
+          return { run: startClock(run3), actions: [{ kind: "work", work: "ci" }] };
         }
         if (a.kind === "proceed") {
           return {
-            run: go(run2, "done"),
+            run: go(run3, "done"),
             actions: [
               { kind: "notify", text: "CI did not complete after finalize; PR left as draft" }
             ]
@@ -25325,27 +25325,27 @@ ${a.text}` }, true)]
         break;
       }
       if (obs.kind === "finalized") {
-        if (run2.haltReason) {
-          const text2 = run2.prUrl ? `halted run closed; retro saved; ${notReady(run2.prUrl)}` : "halted run closed; retro saved";
-          return { run: go(run2, "done"), actions: [{ kind: "notify", text: text2 }] };
+        if (run3.haltReason) {
+          const text2 = run3.prUrl ? `halted run closed; retro saved; ${notReady(run3.prUrl)}` : "halted run closed; retro saved";
+          return { run: go(run3, "done"), actions: [{ kind: "notify", text: text2 }] };
         }
         return {
-          run: startClock({ ...run2, finalized: true }),
+          run: startClock({ ...run3, finalized: true }),
           actions: [{ kind: "work", work: "ci" }]
         };
       }
       if (obs.kind === "ci") {
-        if (obs.state === "pending") return pollCi(run2);
+        if (obs.state === "pending") return pollCi(run3);
         if (obs.state === "green" && obs.failing.length === 0) {
           return {
-            run: go(run2, "ready"),
+            run: go(run3, "ready"),
             actions: [
               { kind: "work", work: "mark_ready" },
               { kind: "notify", text: "PR ready to merge" }
             ]
           };
         }
-        return ask({ ...run2, haltRole: null }, "halt", {
+        return ask({ ...run3, haltRole: null }, "halt", {
           reason: obs.state === "green" ? "CI reports green but names failing jobs after finalize" : `CI ${obs.state} after finalize`,
           failing: obs.failing
         });
@@ -25354,7 +25354,7 @@ ${a.text}` }, true)]
     }
   }
   const detail = obs.kind === "answer" ? ` (${obs.judgment}: ${obs.answer.kind})` : "";
-  throw new Error(`no rule for stage ${run2.stage} and observation ${obs.kind}${detail}`);
+  throw new Error(`no rule for stage ${run3.stage} and observation ${obs.kind}${detail}`);
 }
 
 // src/pipeline/status-report.ts
@@ -25723,30 +25723,30 @@ function rail(current, mark, retroDone) {
     return { key, state: "pending" };
   });
 }
-function position(run2, history) {
+function position(run3, history) {
   const reached = (stage) => history.some((e) => stageMove(e)?.to === stage);
-  if (run2.stage === "ready" || run2.stage === "done" && run2.haltReason === null && run2.prUrl) {
+  if (run3.stage === "ready" || run3.stage === "done" && run3.haltReason === null && run3.prUrl) {
     return { state: "ready", rail: rail(AUTOPILOT_RAIL.length, "done", true) };
   }
-  if (run2.stage === "halted" || run2.stage === "done" || run2.haltReason !== null) {
+  if (run3.stage === "halted" || run3.stage === "done" || run3.haltReason !== null) {
     const from = cameFrom(history, "halted");
     const key2 = railOf(from) ?? "planning";
     return { state: "halted", rail: rail(indexOf(key2), "failed", reached("retro")) };
   }
-  let key = RAIL_OF[run2.stage];
+  let key = RAIL_OF[run3.stage];
   if (key === void 0) {
-    const from = cameFrom(history, run2.stage);
-    key = railOf(from) ?? RAIL_OF_JUDGMENT[run2.pendingJudgment?.kind ?? ""] ?? "planning";
+    const from = cameFrom(history, run3.stage);
+    key = railOf(from) ?? RAIL_OF_JUDGMENT[run3.pendingJudgment?.kind ?? ""] ?? "planning";
   }
-  const waiting = run2.pendingJudgment !== null;
+  const waiting = run3.pendingJudgment !== null;
   return {
     state: waiting ? "waiting" : "running",
     rail: rail(indexOf(key), waiting ? "waiting" : "current", false)
   };
 }
-function cost(run2) {
+function cost(run3) {
   const last = /* @__PURE__ */ new Map();
-  run2.children.forEach((c, i) => last.set(c.sessionId ?? `row ${i}`, c.costUsd));
+  run3.children.forEach((c, i) => last.set(c.sessionId ?? `row ${i}`, c.costUsd));
   const values = [...last.values()];
   const known = values.filter((v) => v !== null);
   return {
@@ -25760,8 +25760,8 @@ function sessionName(orchestrator) {
   return name === "" ? null : name;
 }
 var WINDOW_LOOKBACK = 4;
-function sessionOf(runDir, run2) {
-  const children = run2.children;
+function sessionOf(runDir, run3) {
+  const children = run3.children;
   let index = -1;
   for (let i = children.length - 1; i >= 0; i -= 1) {
     if (children[i]?.status === "running") {
@@ -25797,10 +25797,10 @@ function sessionOf(runDir, run2) {
   };
 }
 var NO_FACTS = { tokens: null, pr: null, criteria: null, retro: null };
-function stageTimes(run2, history, now) {
+function stageTimes(run3, history, now) {
   const spent = /* @__PURE__ */ new Map();
   let stage = "intake";
-  let since = Date.parse(run2.createdAt);
+  let since = Date.parse(run3.createdAt);
   const close = (at) => {
     const key = railOf(stage);
     if (key !== void 0 && Number.isFinite(since) && Number.isFinite(at)) {
@@ -25818,8 +25818,8 @@ function stageTimes(run2, history, now) {
   close(now.getTime());
   return AUTOPILOT_RAIL.map((key) => ({ key, ms: spent.get(key) ?? null }));
 }
-function activeTime(run2, now) {
-  const spans = run2.children.map((c) => [Date.parse(c.startedAt), c.endedAt ? Date.parse(c.endedAt) : now.getTime()]).filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b >= a).sort((x, y) => x[0] - y[0]);
+function activeTime(run3, now) {
+  const spans = run3.children.map((c) => [Date.parse(c.startedAt), c.endedAt ? Date.parse(c.endedAt) : now.getTime()]).filter(([a, b]) => Number.isFinite(a) && Number.isFinite(b) && b >= a).sort((x, y) => x[0] - y[0]);
   if (spans.length === 0) return null;
   let total = 0;
   let [start2, end] = spans[0];
@@ -25831,12 +25831,12 @@ function activeTime(run2, now) {
   }
   return total + (end - start2);
 }
-function summaryOf(run2, history, now, facts) {
+function summaryOf(run3, history, now, facts) {
   const answers2 = history.filter((e) => e.kind === "answer");
   return {
-    stages: stageTimes(run2, history, now),
-    activeMs: activeTime(run2, now),
-    roles: run2.children.length === 0 ? null : new Set(run2.children.map((c) => c.role)).size,
+    stages: stageTimes(run3, history, now),
+    activeMs: activeTime(run3, now),
+    roles: run3.children.length === 0 ? null : new Set(run3.children.map((c) => c.role)).size,
     tokens: facts.tokens,
     pr: facts.pr,
     criteria: facts.criteria,
@@ -25845,49 +25845,49 @@ function summaryOf(run2, history, now, facts) {
       byUser: answers2.filter((e) => e.data?.answeredBy === "user").length
     },
     retro: facts.retro,
-    assumptions: run2.assumptions.map(oneLine3).filter((a) => a !== "")
+    assumptions: run3.assumptions.map(oneLine3).filter((a) => a !== "")
   };
 }
 function buildReport2(i) {
-  const { run: run2, now } = i;
-  const { state, rail: steps } = position(run2, i.history);
-  const final = run2.stage === "ready" || run2.stage === "done";
-  const c = cost(run2);
+  const { run: run3, now } = i;
+  const { state, rail: steps } = position(run3, i.history);
+  const final = run3.stage === "ready" || run3.stage === "done";
+  const c = cost(run3);
   const prevCost = i.previous?.costUsd ?? null;
-  const last = run2.rejections[run2.rejections.length - 1];
+  const last = run3.rejections[run3.rejections.length - 1];
   const kept = i.events.slice(-AUTOPILOT_EVENTS_MAX);
-  const callout = state === "halted" ? { kind: "halt", text: oneLine3(run2.haltReason ?? "closed without a ready PR") } : run2.pendingJudgment !== null ? { kind: "question", text: run2.pendingJudgment.kind } : null;
+  const callout = state === "halted" ? { kind: "halt", text: oneLine3(run3.haltReason ?? "closed without a ready PR") } : run3.pendingJudgment !== null ? { kind: "question", text: run3.pendingJudgment.kind } : null;
   return AutopilotReport.parse({
     version: 1,
-    runId: run2.id,
+    runId: run3.id,
     n: i.n,
     at: now.toISOString(),
     since: i.since.toISOString(),
     nextBy: final || i.intervalMs === null ? null : new Date(now.getTime() + i.intervalMs).toISOString(),
     final,
-    lang: run2.lang,
-    task: run2.task.original,
+    lang: run3.lang,
+    task: run3.task.original,
     sessionName: sessionName(i.orchestrator),
     state,
-    stage: run2.stage,
+    stage: run3.stage,
     rail: steps,
-    startedAt: new Date(run2.createdAt).toISOString(),
-    elapsedMs: Math.max(0, now.getTime() - Date.parse(run2.createdAt)),
+    startedAt: new Date(run3.createdAt).toISOString(),
+    elapsedMs: Math.max(0, now.getTime() - Date.parse(run3.createdAt)),
     costUsd: c.usd,
     costComplete: c.complete,
     costDeltaUsd: c.usd === null || prevCost === null ? null : Math.round((c.usd - prevCost) * 100) / 100,
-    iteration: run2.iteration,
-    rung: run2.rung,
+    iteration: run3.iteration,
+    rung: run3.rung,
     rejections: {
-      total: run2.rejections.length,
+      total: run3.rejections.length,
       last: last ? { source: last.source, blocking: last.fingerprints.length } : null
     },
-    active: run2.children.filter((ch) => ch.status === "running").map((ch) => ({
+    active: run3.children.filter((ch) => ch.status === "running").map((ch) => ({
       name: ch.name,
       role: ch.role,
       runningMs: Math.max(0, now.getTime() - Date.parse(ch.startedAt))
     })),
-    judgment: run2.pendingJudgment?.kind ?? null,
+    judgment: run3.pendingJudgment?.kind ?? null,
     callout,
     events: kept.map((e) => ({
       at: Number.isNaN(Date.parse(e.ts)) ? now.toISOString() : new Date(e.ts).toISOString(),
@@ -25895,17 +25895,17 @@ function buildReport2(i) {
       text: oneLine3(e.text)
     })),
     omittedEvents: i.events.length - kept.length,
-    prUrl: run2.prUrl,
+    prUrl: run3.prUrl,
     session: i.session,
-    summary: final ? summaryOf(run2, i.history, now, i.facts ?? NO_FACTS) : null
+    summary: final ? summaryOf(run3, i.history, now, i.facts ?? NO_FACTS) : null
   });
 }
 var sumOrNull = (values) => {
   const known = values.filter((v) => v !== null);
   return known.length === 0 ? null : known.reduce((a, b) => a + b, 0);
 };
-function tokensOf(runDir, run2) {
-  const children = run2.children;
+function tokensOf(runDir, run3) {
+  const children = run3.children;
   if (children.length === 0) return null;
   const usages = children.map((c, i) => {
     try {
@@ -25967,9 +25967,9 @@ var ghRunner = (args, cwd) => execFileSync("gh", args, {
   timeout: 2e4
 });
 var PASSED_CHECK = /* @__PURE__ */ new Set(["success", "skipped", "neutral"]);
-function prOf(run2, gh2) {
-  if (run2.prUrl === null) return null;
-  const ref = parsePrUrl(run2.prUrl);
+function prOf(run3, gh2) {
+  if (run3.prUrl === null) return null;
+  const ref = parsePrUrl(run3.prUrl);
   const pr = {
     number: ref?.number ?? null,
     files: null,
@@ -25977,10 +25977,10 @@ function prOf(run2, gh2) {
     deletions: null,
     checksPassed: null,
     checksTotal: null,
-    base: run2.base
+    base: run3.base
   };
   if (ref === null) return pr;
-  const cwd = run2.worktree ?? run2.repoRoot;
+  const cwd = run3.worktree ?? run3.repoRoot;
   const api = (path) => JSON.parse(gh2(["api", `${repoPath(ref)}/${path}`], cwd));
   const int2 = (v) => Number.isInteger(v) && v >= 0 ? v : null;
   let head = null;
@@ -26009,18 +26009,18 @@ function prOf(run2, gh2) {
   }
   return pr;
 }
-function specText(run2) {
-  if (run2.specPath === null) return null;
-  if (run2.worktree !== null) {
+function specText(run3) {
+  if (run3.specPath === null) return null;
+  if (run3.worktree !== null) {
     try {
-      return readFileSync(join(run2.worktree, run2.specPath), "utf8");
+      return readFileSync(join(run3.worktree, run3.specPath), "utf8");
     } catch {
     }
   }
-  if (run2.branch === null) return null;
+  if (run3.branch === null) return null;
   try {
-    return execFileSync("git", ["show", `${run2.branch}:${run2.specPath}`], {
-      cwd: run2.repoRoot,
+    return execFileSync("git", ["show", `${run3.branch}:${run3.specPath}`], {
+      cwd: run3.repoRoot,
       encoding: "utf8",
       stdio: ["ignore", "pipe", "ignore"]
     });
@@ -26028,8 +26028,8 @@ function specText(run2) {
     return null;
   }
 }
-function criteriaOf(run2) {
-  const text2 = specText(run2);
+function criteriaOf(run3) {
+  const text2 = specText(run3);
   if (text2 === null) return null;
   const { frontmatter, body } = parseFrontmatter(text2);
   const block = extractContractBlock(body);
@@ -26043,9 +26043,9 @@ function criteriaOf(run2) {
     return null;
   }
   const sha = contractHash(block);
-  const slug = frontmatter.slug?.trim() || basename(run2.specPath ?? "", ".md").replace(/^\d+-/, "");
-  const runs = run2.worktree === null ? [] : readOracleRuns(join(run2.worktree, ".marvin", "task", "runs"), slug);
-  const sealedRed = new Set(run2.stage === "ready" ? run2.sealed.flatMap((s) => s.criteria) : []);
+  const slug = frontmatter.slug?.trim() || basename(run3.specPath ?? "", ".md").replace(/^\d+-/, "");
+  const runs = run3.worktree === null ? [] : readOracleRuns(join(run3.worktree, ".marvin", "task", "runs"), slug);
+  const sealedRed = new Set(run3.stage === "ready" ? run3.sealed.flatMap((s) => s.criteria) : []);
   return contract.criteria.map((c) => {
     const newest = runs.filter((r) => r.contract_sha === sha && r.criterion === c.id).at(-1);
     const proof = sealedRed.has(c.id) || redGreenProof(runs, sha, c.id) === "proven" ? "red_green" : newest?.status === "pass" ? "green" : null;
@@ -26061,7 +26061,7 @@ function retroOf(runDir) {
     return null;
   }
 }
-function finalFacts(runDir, run2, gh2 = ghRunner) {
+function finalFacts(runDir, run3, gh2 = ghRunner) {
   const safely = (read) => {
     try {
       return read();
@@ -26070,9 +26070,9 @@ function finalFacts(runDir, run2, gh2 = ghRunner) {
     }
   };
   return {
-    tokens: safely(() => tokensOf(runDir, run2)),
-    pr: safely(() => prOf(run2, gh2)),
-    criteria: safely(() => criteriaOf(run2)),
+    tokens: safely(() => tokensOf(runDir, run3)),
+    pr: safely(() => prOf(run3, gh2)),
+    criteria: safely(() => criteriaOf(run3)),
     retro: retroOf(runDir)
   };
 }
@@ -26292,14 +26292,14 @@ function answerJudgment(runDir, id, raw, opts = {}) {
     }
   }
   if (existsSync(join(runDir, "run.json"))) {
-    const run2 = loadRun(runDir);
-    if (run2.pendingJudgment && run2.pendingJudgment.id !== id) {
-      throw new Error(`judgment ${run2.pendingJudgment.id} is pending, not ${id}`);
+    const run3 = loadRun(runDir);
+    if (run3.pendingJudgment && run3.pendingJudgment.id !== id) {
+      throw new Error(`judgment ${run3.pendingJudgment.id} is pending, not ${id}`);
     }
     if (opts.rubric) {
       const obs = { kind: "answer", judgment: request.kind, answer };
       try {
-        decide(run2, obs, opts.rubric, opts.now ?? /* @__PURE__ */ new Date());
+        decide(run3, obs, opts.rubric, opts.now ?? /* @__PURE__ */ new Date());
       } catch (error2) {
         throw new Error(`answer to ${id} refused: ${errorText2(error2)}`, { cause: error2 });
       }
@@ -26390,10 +26390,10 @@ function resume(runDir) {
     saveRun(runDir, journal.run);
     return journal;
   }
-  const run2 = loadRun(runDir);
-  const idle = { version: 1, run: run2, steps: [], next: 0, queue: [] };
-  if (!run2.pendingWork) return idle;
-  const { work, data } = run2.pendingWork;
+  const run3 = loadRun(runDir);
+  const idle = { version: 1, run: run3, steps: [], next: 0, queue: [] };
+  if (!run3.pendingWork) return idle;
+  const { work, data } = run3.pendingWork;
   const action = { kind: "work", work, ...data ? { data } : {} };
   return { ...idle, steps: [{ ref: randomUUID(), kind: "action", action }] };
 }
@@ -26429,7 +26429,7 @@ function emit(runDir, ref, event, replay) {
 async function perform(runDir, j, deps, replay) {
   const step2 = j.steps[j.next];
   if (!step2) throw new Error(`no journal step ${j.next}`);
-  const advance = (run2, queue = j.queue) => persist(runDir, { ...j, run: run2, next: j.next + 1, queue });
+  const advance = (run3, queue = j.queue) => persist(runDir, { ...j, run: run3, next: j.next + 1, queue });
   if (step2.kind === "event") {
     emit(runDir, step2.ref, step2.event, replay);
     return advance(j.run);
@@ -26491,8 +26491,8 @@ async function awaitAnswer(runDir, id, kind, deps) {
     await setTimeout$1(pollMsOf(deps), void 0, { signal: deps.signal });
   }
 }
-async function observe(runDir, run2, deps) {
-  const pending = run2.pendingJudgment;
+async function observe(runDir, run3, deps) {
+  const pending = run3.pendingJudgment;
   if (pending) {
     const { kind } = parseId(pending.id);
     if (kind !== pending.kind) {
@@ -26500,12 +26500,12 @@ async function observe(runDir, run2, deps) {
     }
     const answer = await awaitAnswer(runDir, pending.id, kind, deps);
     return {
-      run: { ...run2, pendingJudgment: null },
+      run: { ...run3, pendingJudgment: null },
       obs: { kind: "answer", judgment: kind, answer },
       answered: { id: pending.id, answer }
     };
   }
-  let current = run2;
+  let current = run3;
   while (current.children.some((c) => c.status === "running")) {
     const seen = await deps.waitChild(current, deps.signal);
     if (seen.obs.kind !== "child" || seen.obs.result.outcome !== "running") {
@@ -26515,7 +26515,7 @@ async function observe(runDir, run2, deps) {
     saveRun(runDir, current);
     deps.signal?.throwIfAborted();
   }
-  throw new Error(`engine has nothing to wait for in stage ${run2.stage}`);
+  throw new Error(`engine has nothing to wait for in stage ${run3.stage}`);
 }
 async function drive(runDir, deps) {
   deps.signal?.throwIfAborted();
@@ -26582,14 +26582,14 @@ async function runEngine(runDir, deps) {
     throw new Error("the fixtures judge needs a fixtures directory");
   }
   if (!existsSync(join(runDir, "run.json"))) throw new Error(`no run at ${runDir}`);
-  const release = acquireLock(runDir);
+  const release2 = acquireLock(runDir);
   try {
     return await drive(runDir, deps);
   } catch (error2) {
     noteStop(runDir, error2, deps.signal);
     throw error2;
   } finally {
-    release();
+    release2();
   }
 }
 function readEventsFrom(runDir, cursor) {
@@ -26637,9 +26637,9 @@ function standing(runDir) {
       always: false
     });
   }
-  const run2 = loadRun(runDir);
-  const unfinished = existsSync(join(runDir, JOURNAL)) || run2.pendingWork !== null;
-  const { stage } = run2;
+  const run3 = loadRun(runDir);
+  const unfinished = existsSync(join(runDir, JOURNAL)) || run3.pendingWork !== null;
+  const { stage } = run3;
   if (TERMINAL.has(stage) && !unfinished) {
     out.push({ key: `stage ${stage}`, line: `STAGE ${stage}`, always: true });
   } else {
@@ -26735,11 +26735,11 @@ async function awaitReport(runDir, o) {
       };
       if (write) {
         const n = lastReportNumber(runDir) + 1;
-        const run2 = loadRun(runDir);
+        const run3 = loadRun(runDir);
         const path = writeReport(
           runDir,
           buildReport2({
-            run: run2,
+            run: run3,
             history: readEventsFrom(runDir, 0).events,
             events: interval,
             previous: readReport(runDir, n - 1),
@@ -26747,9 +26747,9 @@ async function awaitReport(runDir, o) {
             since: new Date(since),
             now: new Date(clock),
             intervalMs: o.reportMs,
-            orchestrator: orchestratorOf(runDir, run2),
-            session: sessionOf(runDir, run2),
-            facts: run2.stage === "ready" || run2.stage === "done" ? finalFacts(runDir, run2) : null
+            orchestrator: orchestratorOf(runDir, run3),
+            session: sessionOf(runDir, run3),
+            facts: run3.stage === "ready" || run3.stage === "done" ? finalFacts(runDir, run3) : null
           })
         );
         cursor = { offset, announced: Object.fromEntries(kept), reportedAt: clock };
@@ -27051,6 +27051,191 @@ function resolveOracles(specText2, opts = {}) {
     reason: resolved.command === null ? resolved.reason : null
   }));
 }
+var DEFAULT_ALLOWED_DOMAINS = [
+  "github.com",
+  "api.github.com",
+  "registry.npmjs.org"
+];
+var DEFAULT_DENY_READ = [
+  "~/.ssh",
+  "~/.aws",
+  "~/.azure",
+  "~/.config/gcloud",
+  "~/.gnupg",
+  "~/.kube",
+  "~/.docker",
+  "~/.netrc",
+  "~/.npmrc",
+  "~/.yarnrc.yml",
+  "~/.pypirc",
+  "~/.git-credentials",
+  "~/.claude",
+  "~/.claude.json"
+];
+var MIN_CLAUDE_VERSION = "2.1.285";
+var DOMAIN = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/i;
+function domainProblem(domain) {
+  if (domain === "*") return "a bare * allows every host";
+  if (!DOMAIN.test(domain)) return "expected host, *.host or host:port";
+  if (domain.startsWith("*.")) {
+    const labels = domain.slice(2).replace(/:\d+$/, "").split(".");
+    if (labels.length < 2) return "a wildcard over a whole top-level domain allows almost any host";
+  }
+  return null;
+}
+var NEVER_WRITE = [
+  "~/.ssh",
+  "~/.aws",
+  "~/.gnupg",
+  "~/.config",
+  "~/.local/bin",
+  "~/.claude",
+  "~/.claude.json",
+  "~/.gitconfig",
+  "~/.npmrc",
+  "~/.bashrc",
+  "~/.bash_profile",
+  "~/.bash_login",
+  "~/.profile",
+  "~/.zshrc",
+  "~/.zshenv",
+  "~/.zprofile",
+  "~/.zlogin",
+  "~/bin"
+];
+var HOME_ROOT = /^\/(root|home|Users)(\/[^/]+)?$/;
+var normal = (p) => posix.normalize(p).replace(/\/+$/, "") || "/";
+var covers = (outer, inner) => inner === outer || inner.startsWith(`${outer}/`);
+function writePathProblem(path) {
+  if (/[\n\0]/.test(path)) return "contains a newline or NUL";
+  if (!path.startsWith("/") && !path.startsWith("~/")) return "must be absolute or start with ~/";
+  const p = normal(path);
+  if (p === "/" || p === "~") return "would open the whole filesystem or home";
+  if (HOME_ROOT.test(p)) return "would open a whole home directory";
+  for (const bad of NEVER_WRITE) {
+    if (covers(bad, p) || covers(p, bad)) return `would let a child write ${bad}`;
+  }
+  return null;
+}
+function readPathProblem(path) {
+  if (/[\n\0]/.test(path)) return "contains a newline or NUL";
+  if (!path.startsWith("/") && !path.startsWith("~/")) return "must be absolute or start with ~/";
+  return null;
+}
+function gitWritePaths(common, worktreeGitDir) {
+  return {
+    allow: [
+      join(common, "objects"),
+      join(common, "refs", "heads"),
+      join(common, "refs", "remotes"),
+      join(common, "logs"),
+      worktreeGitDir
+    ],
+    deny: [join(common, "objects", "info")]
+  };
+}
+function childSandboxSettings(config2, extras) {
+  for (const d of config2.allowed_domains) {
+    const problem = domainProblem(d);
+    if (problem !== null) throw new Error(`child_sandbox.allowed_domains entry ${d}: ${problem}`);
+  }
+  for (const p of config2.allow_write) {
+    const problem = writePathProblem(p);
+    if (problem !== null) throw new Error(`child_sandbox.allow_write entry ${p}: ${problem}`);
+  }
+  const git4 = gitWritePaths(extras.gitCommonDir, extras.worktreeGitDir);
+  const allowWrite = [
+    .../* @__PURE__ */ new Set([...git4.allow, extras.npmCache, ...extras.write ?? [], ...config2.allow_write])
+  ];
+  const denyRead = [.../* @__PURE__ */ new Set([...config2.deny_read, ...extras.denyRead ?? []])];
+  for (const p of denyRead) {
+    const problem = readPathProblem(p);
+    if (problem !== null) throw new Error(`child_sandbox.deny_read entry ${p}: ${problem}`);
+  }
+  return {
+    enabled: true,
+    failIfUnavailable: true,
+    allowUnsandboxedCommands: false,
+    // The allowlist stays the gate: a sandboxed command is not thereby a permitted one.
+    autoAllowBashIfSandboxed: false,
+    excludedCommands: [],
+    ...config2.weaker_nested ? { enableWeakerNestedSandbox: true } : {},
+    network: { allowedDomains: [...config2.allowed_domains] },
+    filesystem: { allowWrite, denyWrite: git4.deny, denyRead }
+  };
+}
+var run2 = (file, args) => {
+  try {
+    return execFileSync(file, args, {
+      encoding: "utf8",
+      stdio: ["ignore", "pipe", "ignore"],
+      timeout: 15e3
+    });
+  } catch {
+    return null;
+  }
+};
+var currentHost = () => ({
+  platform: process.platform,
+  release: release(),
+  env: process.env,
+  has: (command) => run2("sh", ["-c", `command -v ${command}`]) !== null,
+  bwrapWorks: () => run2("bwrap", ["--ro-bind", "/", "/", "--dev", "/dev", "--unshare-all", "true"]) !== null,
+  claudeVersion: () => run2("claude", ["--version"])
+});
+function versionBelow(version2, minimum) {
+  const a = version2.split(".").map(Number);
+  const b = minimum.split(".").map(Number);
+  for (let i = 0; i < Math.max(a.length, b.length); i += 1) {
+    const x = a[i] ?? 0;
+    const y = b[i] ?? 0;
+    if (x !== y) return x < y;
+  }
+  return false;
+}
+function claudeVersionProblem(output) {
+  if (output === null)
+    return "`claude --version` did not run, so the CLI's sandbox support is unknown";
+  const version2 = /(\d+\.\d+\.\d+)/.exec(output)?.[1];
+  if (!version2) return `cannot read a version from \`claude --version\`: ${output.trim()}`;
+  if (versionBelow(version2, MIN_CLAUDE_VERSION)) {
+    return `Claude Code ${version2} is older than ${MIN_CLAUDE_VERSION} and would ignore part of the sandbox settings; update it`;
+  }
+  return null;
+}
+function sandboxUnavailable(host = currentHost()) {
+  const off = "or set pipeline.child_sandbox.enabled to false to run children unsandboxed";
+  const platform = () => {
+    switch (host.platform) {
+      case "darwin":
+        return existsSync("/usr/bin/sandbox-exec") || host.has("sandbox-exec") ? null : `macOS has no sandbox-exec, which Claude Code's sandbox needs; ${off}`;
+      case "linux": {
+        if (/-Microsoft$/.test(host.release)) {
+          return `WSL1 has no sandbox support in Claude Code; run under WSL2, ${off}`;
+        }
+        const missing = ["bwrap", "socat"].filter((c) => !host.has(c));
+        if (missing.length > 0) {
+          return `Claude Code's sandbox needs ${missing.join(" and ")} on PATH (install bubblewrap and socat); ${off}`;
+        }
+        if (!host.bwrapWorks()) {
+          return `bwrap is installed but cannot create a sandbox here (an AppArmor profile on Ubuntu 24.04+, or a container without user namespaces; pipeline.child_sandbox.weaker_nested may help inside a container); ${off}`;
+        }
+        return null;
+      }
+      case "win32":
+        return `native Windows has no sandbox in Claude Code; run under WSL2, ${off}`;
+      default:
+        return `Claude Code's sandbox does not support ${host.platform}; ${off}`;
+    }
+  };
+  if (host.env.CLAUDE_CODE_REMOTE === "true") {
+    return `this is Anthropic's cloud container, where Claude Code runs commands without a sandbox even when failIfUnavailable is set; ${off}`;
+  }
+  const reason2 = platform();
+  if (reason2 !== null) return reason2;
+  const version2 = claudeVersionProblem(host.claudeVersion());
+  return version2 === null ? null : `${version2}; ${off}`;
+}
 
 // src/storage/schema.ts
 var TaskType = external_exports.enum(["bug", "feature", "chore", "spike"]);
@@ -27191,6 +27376,18 @@ var regexField = (field) => external_exports.string().min(1).superRefine((value,
     });
   }
 });
+var listOf = (field, problem) => external_exports.array(external_exports.string()).superRefine((list2, ctx) => {
+  list2.forEach((entry, i) => {
+    const why = problem(entry);
+    if (why !== null) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        message: `${field} entry ${entry} is refused: ${why}`,
+        path: [i]
+      });
+    }
+  });
+});
 var PipelineConfig = external_exports.object({
   /** Run branch name; placeholders `{tracker}` and `{slug}`. */
   branch_template: external_exports.string().min(1).default("feature/{tracker}--{slug}"),
@@ -27254,7 +27451,24 @@ var PipelineConfig = external_exports.object({
         });
       }
     });
-  }).default(["git", "npm run", "npm ci", "npx --no"])
+  }).default(["git", "npm run", "npm ci", "npx --no"]),
+  /**
+   * Claude Code's OS sandbox around every child's Bash commands (ADR-0061): writes confined to
+   * the worktree, git's paths, a per-run npm cache and `allow_write`; reads kept from `deny_read`;
+   * network confined to `allowed_domains`. Fails closed.
+   */
+  child_sandbox: external_exports.object({
+    enabled: external_exports.boolean().default(true),
+    allowed_domains: listOf("allowed_domains", domainProblem).default([
+      ...DEFAULT_ALLOWED_DOMAINS
+    ]),
+    /** Paths outside the worktree a child may write; the engine adds git's and the npm cache. */
+    allow_write: listOf("allow_write", writePathProblem).default([]),
+    /** Paths a child may not read: credentials and keys in the home directory. */
+    deny_read: listOf("deny_read", readPathProblem).default([...DEFAULT_DENY_READ]),
+    /** Linux only: bubblewrap inside an unprivileged container (weaker isolation). */
+    weaker_nested: external_exports.boolean().default(false)
+  }).default({})
 });
 var Config = external_exports.object({
   base_branch: external_exports.string().default("dev"),
@@ -33346,8 +33560,8 @@ function shellWords2(cmd) {
   return out;
 }
 function oracleCommand(cr) {
-  const run2 = (cr.oracle.run ?? "").trim();
-  if (run2) return run2;
+  const run3 = (cr.oracle.run ?? "").trim();
+  if (run3) return run3;
   const ref = (cr.oracle.ref ?? "").trim();
   if (!ref) return null;
   if (cr.oracle.kind === "command") return ref;
@@ -33700,8 +33914,8 @@ function dependencyGap(worktree, bootstrap) {
 function runnerGap(worktree, allowed) {
   const manager = packageManager(worktree);
   if (!manager || manager.runner === "npm") return null;
-  const covers = (prefix) => prefix === manager.runner || prefix.startsWith(`${manager.runner} `);
-  if (allowed.some(covers)) return null;
+  const covers2 = (prefix) => prefix === manager.runner || prefix.startsWith(`${manager.runner} `);
+  if (allowed.some(covers2)) return null;
   return `the project's lockfile is ${manager.runner}'s, and pipeline.allowed_commands has no \`${manager.runner}\` prefix, so the planner, test-author and executor cannot run its scripts: add \`${manager.runner} run\``;
 }
 var MAX_INHERITED_FILES = 10;
@@ -33806,7 +34020,7 @@ async function decideInherited(o) {
     }
   }
   const commands = new Map(files.map((f) => [f, formatTestOne(o.testOne, f)]));
-  const run2 = async (command, cwd) => {
+  const run3 = async (command, cwd) => {
     o.signal?.throwIfAborted();
     const r = await o.run(command, cwd, o.timeoutMs, o.signal);
     o.signal?.throwIfAborted();
@@ -33814,7 +34028,7 @@ async function decideInherited(o) {
   };
   const head = /* @__PURE__ */ new Map();
   for (const [f, command] of commands) {
-    const r = await run2(command, o.worktree);
+    const r = await run3(command, o.worktree);
     if (r.code === 0) {
       return {
         kind: "unavailable",
@@ -33849,7 +34063,7 @@ async function decideInherited(o) {
       { worktree: o.worktree, gitDir: o.gitDir, commit: o.baseSha },
       async (tree) => {
         for (const [f, command] of missing) {
-          const r = await run2(command, tree);
+          const r = await run3(command, tree);
           o.cache.set(o.baseSha, command, r);
           base.set(f, r);
         }
@@ -33945,7 +34159,7 @@ ${read(`${role}.md`)}`;
   return { system, user: renderTemplate(read(`${role}.context.md`), vars) };
 }
 var EDIT_TOOLS = "Edit|Write|MultiEdit|NotebookEdit";
-function buildRoleSettings(role, hooksDir) {
+function buildRoleSettings(role, hooksDir, sandbox = null) {
   const realHooksDir = realpathSync(hooksDir);
   const hook = (file) => ({
     type: "command",
@@ -33971,7 +34185,12 @@ function buildRoleSettings(role, hooksDir) {
     { matcher: "SendMessage", hooks: [hook("message-log.mjs")] },
     { matcher: "*", hooks: [hook("heartbeat.mjs")] }
   ];
-  return { outputStyle: "default", hooks: { PreToolUse: pre, PostToolUse: post } };
+  return {
+    outputStyle: "default",
+    hooks: { PreToolUse: pre, PostToolUse: post },
+    // `childSandboxSettings` (ADR-0061); null only when the project turned the sandbox off.
+    ...sandbox ? { sandbox } : {}
+  };
 }
 
 // src/pipeline/runtime.ts
@@ -34088,10 +34307,10 @@ function readEventsTolerant(runDir) {
     }
   });
 }
-function carriedRecord(run2, worktree, specText2) {
-  if (specText2 === null || run2.specPath === null || !isCanonicalPath(run2.specPath)) return null;
+function carriedRecord(run3, worktree, specText2) {
+  if (specText2 === null || run3.specPath === null || !isCanonicalPath(run3.specPath)) return null;
   try {
-    return runRecord(worktree, run2.specPath, specText2);
+    return runRecord(worktree, run3.specPath, specText2);
   } catch {
     return null;
   }
@@ -34162,9 +34381,9 @@ function writeOrchestrator(runDir, name) {
 }
 var fakeVariable = (role) => `MARVIN_PIPELINE_FAKE_${role.toUpperCase().replace(/-/g, "_")}`;
 var fakeScriptVariable = (role) => `${fakeVariable(role)}_SCRIPT`;
-function fakeArgv(file, role, run2, key, script) {
+function fakeArgv(file, role, run3, key, script) {
   const fixture = JSON.parse(readFileSync(file, "utf8"));
-  const earlier = run2.children.filter((c) => c.role === role).length;
+  const earlier = run3.children.filter((c) => c.role === role).length;
   const output = Array.isArray(fixture) ? fixture[Math.min(earlier, fixture.length - 1)] : fixture;
   const event = {
     type: "result",
@@ -34203,19 +34422,19 @@ function createRuntime(o) {
     if (readEventsTolerant(runDir).some((e) => e.data?.ref === ref)) return;
     note(text2, { notify: true, ref });
   };
-  const worktreeRecord = (run2) => {
+  const worktreeRecord = (run3) => {
     const record2 = readJson(at("worktree.json"), WorktreeRecord);
-    if (!record2) throw new Error(`run ${run2.id} has no worktree record; prepare has not run`);
-    if (run2.worktree !== null && run2.worktree !== record2.path) {
-      throw new Error(`the run names worktree ${run2.worktree}, its record ${record2.path}`);
+    if (!record2) throw new Error(`run ${run3.id} has no worktree record; prepare has not run`);
+    if (run3.worktree !== null && run3.worktree !== record2.path) {
+      throw new Error(`the run names worktree ${run3.worktree}, its record ${record2.path}`);
     }
     return record2;
   };
   let cached2 = null;
-  const configFor = (run2) => {
+  const configFor = (run3) => {
     if (o.config) return o.config;
     if (cached2) return cached2;
-    const loaded = runConfig(worktreeRecord(run2), at("base-config.json"), run2.repoRoot);
+    const loaded = runConfig(worktreeRecord(run3), at("base-config.json"), run3.repoRoot);
     const problems = [...loaded.warning ? [loaded.warning] : [], ...loaded.pipelineIssues];
     if (problems.length > 0) {
       throw new Error(`the pipeline does not run on this configuration: ${problems.join("; ")}`);
@@ -34223,10 +34442,10 @@ function createRuntime(o) {
     cached2 = loaded.config;
     return loaded.config;
   };
-  const checkMainConfig = (run2, wt) => {
+  const checkMainConfig = (run3, wt) => {
     let main2;
     try {
-      main2 = readFileSync(join(run2.repoRoot, CONFIG_PATH), "utf8");
+      main2 = readFileSync(join(run3.repoRoot, CONFIG_PATH), "utf8");
     } catch {
       return;
     }
@@ -34235,7 +34454,7 @@ function createRuntime(o) {
     if (base !== null) {
       noteOnce(
         "config:main-checkout",
-        `the main checkout's ${CONFIG_PATH} differs from the one committed at ${run2.base}; the run uses the one committed at ${run2.base}, as its children do`
+        `the main checkout's ${CONFIG_PATH} differs from the one committed at ${run3.base}; the run uses the one committed at ${run3.base}, as its children do`
       );
       return;
     }
@@ -34249,7 +34468,7 @@ function createRuntime(o) {
     }
     if (keys.length === 0) return;
     throw new Error(
-      `${CONFIG_PATH} is not committed at ${run2.base} (${wt.baseSha.slice(0, 12)}), and the main checkout's sets ${keys.map((k) => `\`${k}\``).join(" and ")}, which neither this run nor its children would see: commit it on ${run2.base} (\`git add -f\` where .marvin/ is ignored), or remove those keys`
+      `${CONFIG_PATH} is not committed at ${run3.base} (${wt.baseSha.slice(0, 12)}), and the main checkout's sets ${keys.map((k) => `\`${k}\``).join(" and ")}, which neither this run nor its children would see: commit it on ${run3.base} (\`git add -f\` where .marvin/ is ignored), or remove those keys`
     );
   };
   const protectedPatterns = () => external_exports.array(external_exports.string()).parse(JSON.parse(readFileSync(join(pipelineDir, "protected.default.json"), "utf8")));
@@ -34262,8 +34481,8 @@ function createRuntime(o) {
       failure: `the contract names protected ${hit.length === 1 ? "path" : "paths"} ${hit.join(", ")} (patterns: ${patterns.join(", ")}), which no child may change and the gate rejects in any diff: take ${hit.length === 1 ? "it" : "them"} out of the contract, and if the task needs ${hit.length === 1 ? "it" : "them"}, record that part under Deferred slices for a human to do after the PR`
     };
   };
-  const adoptWorktree = (run2, path, branch) => {
-    const refuse = (why) => new Error(`refusing to adopt ${path} as run ${run2.id}'s worktree: ${why}`);
+  const adoptWorktree = (run3, path, branch) => {
+    const refuse = (why) => new Error(`refusing to adopt ${path} as run ${run3.id}'s worktree: ${why}`);
     let top;
     let common;
     let gitDir;
@@ -34276,7 +34495,7 @@ function createRuntime(o) {
     } catch (error2) {
       throw refuse(`it is not a git worktree (${errorText3(error2)})`);
     }
-    const repoCommon = git3(run2.repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir");
+    const repoCommon = git3(run3.repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir");
     if (realpathSync(top) !== realpathSync(path)) throw refuse(`its top level is ${top}`);
     if (realpathSync(common) !== realpathSync(repoCommon))
       throw refuse("it belongs to another repository");
@@ -34284,18 +34503,18 @@ function createRuntime(o) {
     const baseSha = git3(path, "rev-parse", "--verify", "HEAD^{commit}");
     return { path, branch, baseSha, gitDir };
   };
-  const setUpWorktree = (run2) => {
+  const setUpWorktree = (run3) => {
     const saved = readJson(at("worktree.json"), WorktreeRecord);
     if (saved) {
       if (!existsSync(saved.path)) throw new Error(`the run's worktree ${saved.path} is gone`);
       return saved;
     }
     const worktreesRoot = join(checkedStateRoot(), "worktrees");
-    const path = join(worktreesRoot, basename(run2.repoRoot), run2.id);
-    const made = existsSync(path) ? adoptWorktree(run2, path, `autopilot/${run2.id}`) : createRunWorktree({ repoRoot: run2.repoRoot, base: run2.base, runId: run2.id, worktreesRoot });
+    const path = join(worktreesRoot, basename(run3.repoRoot), run3.id);
+    const made = existsSync(path) ? adoptWorktree(run3, path, `autopilot/${run3.id}`) : createRunWorktree({ repoRoot: run3.repoRoot, base: run3.base, runId: run3.id, worktreesRoot });
     let originUrl;
     try {
-      originUrl = git3(run2.repoRoot, "remote", "get-url", "origin") || void 0;
+      originUrl = git3(run3.repoRoot, "remote", "get-url", "origin") || void 0;
     } catch {
       originUrl = void 0;
     }
@@ -34328,12 +34547,12 @@ ${planted.join("\n")}`
     writeAtomic2(marker, `${JSON.stringify({ command })}
 `);
   };
-  const checkTestOne = (run2, config2) => {
+  const checkTestOne = (run3, config2) => {
     const template = config2.gates?.test_one;
     if (!template) {
       noteOnce(
         "config:test_one",
-        `no gates.test_one in ${CONFIG_PATH} at ${run2.base}: a standard or heavy run stops at its seal stage, which runs each sealed test with it`
+        `no gates.test_one in ${CONFIG_PATH} at ${run3.base}: a standard or heavy run stops at its seal stage, which runs each sealed test with it`
       );
       return;
     }
@@ -34341,25 +34560,32 @@ ${planted.join("\n")}`
       wholeFileTemplate(template);
     } catch (error2) {
       throw new Error(
-        `gates.test_one in ${CONFIG_PATH} at ${run2.base} cannot run a whole test file, which the seal stage and the verifier's probe need: ${errorText3(error2)}`,
+        `gates.test_one in ${CONFIG_PATH} at ${run3.base} cannot run a whole test file, which the seal stage and the verifier's probe need: ${errorText3(error2)}`,
         { cause: error2 }
       );
     }
   };
-  const checkEnvironment = (run2, config2, worktree) => {
+  const checkEnvironment = (run3, config2, worktree) => {
     const missing = dependencyGap(worktree, config2.pipeline.bootstrap);
-    if (missing !== null) throw new Error(`${missing} in ${CONFIG_PATH} at ${run2.base}`);
+    if (missing !== null) throw new Error(`${missing} in ${CONFIG_PATH} at ${run3.base}`);
     const runner2 = runnerGap(worktree, config2.pipeline.allowed_commands);
     if (runner2 !== null) {
-      noteOnce("config:allowed_commands", `${runner2} in ${CONFIG_PATH} at ${run2.base}`);
+      noteOnce("config:allowed_commands", `${runner2} in ${CONFIG_PATH} at ${run3.base}`);
     }
   };
-  const prepare = async (run2) => {
-    const record2 = setUpWorktree(run2);
-    const config2 = configFor(run2);
-    if (!o.config) checkMainConfig(run2, record2);
-    checkTestOne(run2, config2);
-    checkEnvironment(run2, config2, record2.path);
+  const checkOsSandbox = (config2) => {
+    if (ROLES.every((r) => process.env[fakeVariable(r)])) return;
+    if (!config2.pipeline.child_sandbox.enabled) return;
+    const reason2 = osSandboxProblem();
+    if (reason2 !== null) throw new Error(`the autopilot cannot sandbox its children: ${reason2}`);
+  };
+  const prepare = async (run3) => {
+    const record2 = setUpWorktree(run3);
+    const config2 = configFor(run3);
+    checkOsSandbox(config2);
+    if (!o.config) checkMainConfig(run3, record2);
+    checkTestOne(run3, config2);
+    checkEnvironment(run3, config2, record2.path);
     bootstrap(config2, record2.path);
     writeAtomic2(
       at("test-paths.json"),
@@ -34372,11 +34598,11 @@ ${planted.join("\n")}`
       writeAtomic2(at("protected-baseline.json"), `${JSON.stringify(baseline, null, 2)}
 `);
     }
-    return { ...run2, worktree: record2.path, branch: record2.branch };
+    return { ...run3, worktree: record2.path, branch: record2.branch };
   };
-  const lessonRoot = (run2) => run2.worktree ?? run2.repoRoot;
-  const readLessons = (run2) => {
-    const dir = join(lessonRoot(run2), MEMORY_DIR2);
+  const lessonRoot = (run3) => run3.worktree ?? run3.repoRoot;
+  const readLessons = (run3) => {
+    const dir = join(lessonRoot(run3), MEMORY_DIR2);
     let names;
     try {
       names = readdirSync(dir).sort();
@@ -34410,20 +34636,20 @@ ${planted.join("\n")}`
       }
     });
   };
-  const allLessons = (run2) => readLessons(run2).map((l) => ({ id: l.slug, title: l.title, tags: l.tags, body: l.body }));
-  const specOnDisk = (run2) => {
-    if (run2.worktree === null || run2.specPath === null || !isCanonicalPath(run2.specPath))
+  const allLessons = (run3) => readLessons(run3).map((l) => ({ id: l.slug, title: l.title, tags: l.tags, body: l.body }));
+  const specOnDisk = (run3) => {
+    if (run3.worktree === null || run3.specPath === null || !isCanonicalPath(run3.specPath))
       return null;
-    const abs = join(run2.worktree, run2.specPath);
+    const abs = join(run3.worktree, run3.specPath);
     try {
-      if (!physicallyInside(run2.worktree, abs)) return null;
+      if (!physicallyInside(run3.worktree, abs)) return null;
       return readFileSync(abs, "utf8");
     } catch {
       return null;
     }
   };
-  const contractPaths = (run2) => {
-    const text2 = specOnDisk(run2);
+  const contractPaths = (run3) => {
+    const text2 = specOnDisk(run3);
     if (text2 === null) return [];
     try {
       return readSignals(text2, rubric).paths;
@@ -34440,50 +34666,50 @@ ${planted.join("\n")}`
 `);
     }
   };
-  const calibrationRecords = (run2) => {
+  const calibrationRecords = (run3) => {
     const Record = external_exports.object({
       ts: external_exports.string(),
       findingCategories: external_exports.array(external_exports.string()),
       exposedLessons: external_exports.array(external_exports.string())
     });
-    return readCalibrationRecords(lessonRoot(run2)).flatMap((value) => {
+    return readCalibrationRecords(lessonRoot(run3)).flatMap((value) => {
       const parsed = Record.safeParse(value);
       return parsed.success ? [parsed.data] : [];
     });
   };
-  const efficacyText = (run2) => {
-    const items = readLessons(run2).flatMap((l) => {
+  const efficacyText = (run3) => {
+    const items = readLessons(run3).flatMap((l) => {
       const target = l.tags.find((t) => t.startsWith("target:"))?.slice("target:".length);
       return target && l.created ? [{ id: l.slug, kind: "lesson", createdAt: l.created, targetCategory: target }] : [];
     });
-    const results = efficacy(calibrationRecords(run2), items);
+    const results = efficacy(calibrationRecords(run3), items);
     if (results.length === 0) return "(none)";
     const rate2 = (n) => n.toFixed(2);
     return results.map(
       (r) => `- ${r.id} (lesson): ${r.verdict}; exposed in ${r.exposure} runs; target-category rate ${rate2(r.before)} before, ${rate2(r.after)} after`
     ).join("\n");
   };
-  const runtimeVars = (run2, action, name, config2) => {
+  const runtimeVars = (run3, action, name, config2) => {
     const { role } = action;
     for (const v of RUNTIME_VARS[role]) {
       if (Object.hasOwn(action.context, v)) {
         throw new Error(`the engine's context for ${role} carries the runtime's ${v}`);
       }
     }
-    const ranked = rankLessons(allLessons(run2), {
+    const ranked = rankLessons(allLessons(run3), {
       role,
-      paths: contractPaths(run2),
+      paths: contractPaths(run3),
       limit: LESSON_LIMIT
     });
     const supply = {
-      orchestrator: () => orchestratorOf(runDir, run2),
+      orchestrator: () => orchestratorOf(runDir, run3),
       child: () => name,
       lessons: () => lessonsMarkdown(ranked),
       test_path_pattern: () => config2.pipeline.test_path_pattern,
       conventions: () => config2.pipeline.conventions.trim() || "(none)",
-      aggregate: () => JSON.stringify(aggregate(run2, readEventsTolerant(runDir)), null, 2),
-      efficacy: () => efficacyText(run2),
-      lessons_index: () => lessonsMarkdown(allLessons(run2)),
+      aggregate: () => JSON.stringify(aggregate(run3, readEventsTolerant(runDir)), null, 2),
+      efficacy: () => efficacyText(run3),
+      lessons_index: () => lessonsMarkdown(allLessons(run3)),
       plugin: () => childPluginDir()
     };
     const vars = Object.fromEntries(RUNTIME_VARS[role].map((v) => [v, supply[v]()]));
@@ -34521,13 +34747,37 @@ ${planted.join("\n")}`
       return {};
     }
   };
+  let unavailable = null;
+  const osSandboxProblem = () => {
+    unavailable ??= { reason: (o.osSandboxCheck ?? sandboxUnavailable)() };
+    return unavailable.reason;
+  };
+  const osSandbox = (run3, config2, tokenHanded) => {
+    const block = config2.pipeline.child_sandbox;
+    if (!block.enabled) {
+      noteOnce(
+        "config:child_sandbox",
+        `pipeline.child_sandbox.enabled is false in ${CONFIG_PATH} at ${run3.base}: children run Bash without the OS sandbox, so code they run can read your credentials and reach any host`
+      );
+      return null;
+    }
+    mkdirSync(npmCache, { recursive: true });
+    return childSandboxSettings(block, {
+      gitCommonDir: git3(run3.repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir"),
+      worktreeGitDir: worktreeRecord(run3).gitDir,
+      npmCache,
+      write: sandbox.enabled ? [runDir] : [],
+      denyRead: tokenHanded ? ["~/.config/gh"] : []
+    });
+  };
+  const npmCache = join(runDir, "npm-cache");
   const redactEnv = (env) => Object.fromEntries(
     Object.entries(env).map(([k, v]) => [
       k,
       /TOKEN|SECRET|PASSWORD|KEY$/i.test(k) ? "<redacted>" : v
     ])
   );
-  const runningRow = (run2, action, marker) => {
+  const runningRow = (run3, action, marker) => {
     const child = {
       name: marker.name,
       role: action.role,
@@ -34541,19 +34791,19 @@ ${planted.join("\n")}`
       costUsd: null,
       cacheReadTokens: null
     };
-    return { ...run2, children: [...run2.children, child] };
+    return { ...run3, children: [...run3.children, child] };
   };
-  const spawnChild = (run2, planned, step2) => {
+  const spawnChild = (run3, planned, step2) => {
     const action = {
       ...planned,
       assignment: effectiveAssignment(planned.assignment, sandbox)
     };
-    const config2 = configFor(run2);
+    const config2 = configFor(run3);
     const { role } = action;
-    if (run2.worktree === null) throw new Error(`cannot spawn ${role}: the run has no worktree`);
-    const worktree = run2.worktree;
-    const name = `${run2.id}-${role}-${action.iteration}`;
-    const key = childKey(run2.children, name);
+    if (run3.worktree === null) throw new Error(`cannot spawn ${role}: the run has no worktree`);
+    const worktree = run3.worktree;
+    const name = `${run3.id}-${role}-${action.iteration}`;
+    const key = childKey(run3.children, name);
     const earlier = step2.replay ? readJson(markerPath(step2.ref), SpawnMarker) : null;
     const opened = [".log.jsonl", ".err", ".exit"].some((ext) => existsSync(at(`${key}${ext}`)));
     if (earlier) {
@@ -34562,23 +34812,28 @@ ${planted.join("\n")}`
           `spawn ${step2.ref} launched ${earlier.key}, and its replay would be ${key}`
         );
       }
-      if (earlier.pid !== null || opened) return runningRow(run2, action, earlier);
+      if (earlier.pid !== null || opened) return runningRow(run3, action, earlier);
     } else if (opened) {
       throw new Error(`files of an earlier launch exist for ${key}; refusing to launch over them`);
     }
-    const vars = action.resume ? { ...action.context } : { ...action.context, ...runtimeVars(run2, action, name, config2) };
+    const vars = action.resume ? { ...action.context } : { ...action.context, ...runtimeVars(run3, action, name, config2) };
     const { system, user } = composePrompts(rolesDir, role, vars, action.resume);
     const systemPromptPath = at(`${role}.system.md`);
     const settingsPath = at(`${role}.settings.json`);
     writeAtomic2(systemPromptPath, system);
     writeAtomic2(at(`${key}.prompt.md`), user);
-    writeAtomic2(settingsPath, `${JSON.stringify(buildRoleSettings(role, hooksDir), null, 2)}
-`);
+    const ghEnv2 = childGhToken(role, config2);
+    const osBlock = osSandbox(run3, config2, ghEnv2.GH_TOKEN !== void 0);
+    writeAtomic2(
+      settingsPath,
+      `${JSON.stringify(buildRoleSettings(role, hooksDir, osBlock), null, 2)}
+`
+    );
     const schema = readFileSync(join(schemasDir, `${role}.schema.json`), "utf8").trim();
     const allowedTools = READ_ONLY_ROLES.has(role) ? readOnlyAllowedTools(role === "verifier" ? probePrefixes(config2) : []) : writingAllowedTools(config2.pipeline.allowed_commands);
     let resumeSessionId;
     if (action.resume) {
-      for (const c of run2.children)
+      for (const c of run3.children)
         if (c.role === role && c.sessionId) resumeSessionId = c.sessionId;
       if (!resumeSessionId) throw new Error(`cannot resume ${role}: no earlier ${role} session`);
     }
@@ -34588,8 +34843,8 @@ ${planted.join("\n")}`
       name,
       cwd: worktree,
       runDir,
-      orchestratorName: orchestratorOf(runDir, run2),
-      base: run2.base,
+      orchestratorName: orchestratorOf(runDir, run3),
+      base: run3.base,
       assignment: action.assignment,
       prompt: user,
       settingsPath,
@@ -34599,13 +34854,20 @@ ${planted.join("\n")}`
       allowedTools,
       ...role === "test-author" ? { testPathPattern: config2.pipeline.test_path_pattern } : {},
       pluginDir: childPluginDir(),
-      branch: run2.branch
+      branch: run3.branch
     });
     const sandboxEnv = sandboxChildEnv(runDir, sandbox);
-    const live = { ...real, env: { ...real.env, ...sandboxEnv, ...childGhToken(role, config2) } };
+    const npmEnv = osBlock ? { npm_config_cache: npmCache } : {};
+    const live = { ...real, env: { ...real.env, ...sandboxEnv, ...npmEnv, ...ghEnv2 } };
     const fakeFile = process.env[fakeVariable(role)] || null;
     const fakeScript = fakeFile ? resolveOrNull(process.env[fakeScriptVariable(role)]) : null;
-    const cmd = fakeFile ? { ...live, argv: fakeArgv(fakeFile, role, run2, key, fakeScript) } : live;
+    if (!fakeFile && config2.pipeline.child_sandbox.enabled) {
+      const reason2 = osSandboxProblem();
+      if (reason2 !== null) {
+        throw new Error(`cannot launch ${role} in the OS sandbox: ${reason2}`);
+      }
+    }
+    const cmd = fakeFile ? { ...live, argv: fakeArgv(fakeFile, role, run3, key, fakeScript) } : live;
     const sandboxed = sandbox.enabled ? { sandbox: { modelOverride: sandbox.modelOverride, planned: planned.assignment } } : {};
     writeAtomic2(
       at(`${key}.command.json`),
@@ -34613,9 +34875,9 @@ ${planted.join("\n")}`
 `
     );
     const mainBefore = at(`${key}.main-before.txt`);
-    if (!existsSync(mainBefore)) writeAtomic2(mainBefore, snapshotTree(run2.repoRoot));
+    if (!existsSync(mainBefore)) writeAtomic2(mainBefore, snapshotTree(run3.repoRoot));
     const commonBefore = at(`${key}.common-before.json`);
-    if (!existsSync(commonBefore)) writeAtomic2(commonBefore, snapshotGitCommon(run2.repoRoot));
+    if (!existsSync(commonBefore)) writeAtomic2(commonBefore, snapshotGitCommon(run3.repoRoot));
     const marker = {
       ref: step2.ref,
       key,
@@ -34637,18 +34899,18 @@ ${planted.join("\n")}`
       text: `${name} started on ${action.assignment.model}/${action.assignment.effort}${action.resume ? " (resumed)" : ""}`,
       data: { ref: step2.ref, key, ...fakeFile ? { fake: true } : {} }
     });
-    return runningRow(run2, action, launched);
+    return runningRow(run3, action, launched);
   };
-  const withSignals = (run2, result) => {
+  const withSignals = (run3, result) => {
     const spec = result.structured?.spec;
     const path = spec?.path;
-    if (!isCanonicalPath(path) || run2.worktree === null) return { result };
-    const wt = run2.worktree;
+    if (!isCanonicalPath(path) || run3.worktree === null) return { result };
+    const wt = run3.worktree;
     try {
       const abs = join(wt, path);
       if (!physicallyInside(wt, abs)) throw new Error("it leads out of the worktree");
       const original = readFileSync(abs, "utf8");
-      const ready = readySpec(original, (text2) => specReadiness(text2, wt, configFor(run2).spec));
+      const ready = readySpec(original, (text2) => specReadiness(text2, wt, configFor(run3).spec));
       if ("failures" in ready) return { result, dorFailures: ready.failures };
       const guarded = protectedContract(readSignals(ready.text, rubric).paths);
       if (guarded.length > 0) return { result, dorFailures: [guarded.failure] };
@@ -34733,15 +34995,15 @@ ${planted.join("\n")}`
       }
     };
   };
-  const waitChild = async (run2, signal) => {
+  const waitChild = async (run3, signal) => {
     let index = -1;
-    run2.children.forEach((c, i) => {
+    run3.children.forEach((c, i) => {
       if (c.status === "running") index = i;
     });
-    const child = run2.children[index];
+    const child = run3.children[index];
     if (!child) throw new Error("no running child to wait for");
-    const key = childKey(run2.children.slice(0, index), child.name);
-    const config2 = configFor(run2);
+    const key = childKey(run3.children.slice(0, index), child.name);
+    const config2 = configFor(run3);
     const stallMs = config2.pipeline.stall_minutes * 6e4;
     const started = Date.now();
     const status2 = childStatus(child, key);
@@ -34753,7 +35015,7 @@ ${planted.join("\n")}`
       await setTimeout$1(pollMs, void 0, { signal: signal ?? deps.signal });
     }
     if (result.outcome === "running") {
-      return { run: run2, obs: { kind: "child", role: child.role, result } };
+      return { run: run3, obs: { kind: "child", role: child.role, result } };
     }
     if (result.outcome === "stalled" && child.pid) stopStalled(child.pid, key);
     const obs = {
@@ -34762,7 +35024,7 @@ ${planted.join("\n")}`
       result
     };
     if (child.role === "planner" && result.outcome === "spec_ready") {
-      const read = withSignals(run2, result);
+      const read = withSignals(run3, result);
       obs.result = read.result;
       if (read.signals) obs.signals = read.signals;
       if (read.dorFailures) obs.dorFailures = read.dorFailures;
@@ -34770,7 +35032,7 @@ ${planted.join("\n")}`
     }
     const mainBefore = at(`${key}.main-before.txt`);
     if (existsSync(mainBefore)) {
-      const leaked = diffSnapshots(readFileSync(mainBefore, "utf8"), snapshotTree(run2.repoRoot));
+      const leaked = diffSnapshots(readFileSync(mainBefore, "utf8"), snapshotTree(run3.repoRoot));
       if (leaked.length > 0) obs.leaked = leaked;
     } else {
       note(`no main-checkout snapshot for ${key}; its leak check was skipped`, { notify: true });
@@ -34779,7 +35041,7 @@ ${planted.join("\n")}`
     if (existsSync(commonBefore)) {
       const planted = diffGitCommon(
         readFileSync(commonBefore, "utf8"),
-        snapshotGitCommon(run2.repoRoot)
+        snapshotGitCommon(run3.repoRoot)
       );
       if (planted.length > 0) obs.leaked = [...obs.leaked ?? [], ...planted];
     } else {
@@ -34787,7 +35049,7 @@ ${planted.join("\n")}`
     }
     if (child.role === "verifier") {
       const before = at("snapshot.txt");
-      const mutated = run2.worktree === null ? ["the run has no worktree to compare"] : existsSync(before) ? diffSnapshots(readFileSync(before, "utf8"), snapshotTree(run2.worktree)) : ["no snapshot of the tree was taken before the verifier"];
+      const mutated = run3.worktree === null ? ["the run has no worktree to compare"] : existsSync(before) ? diffSnapshots(readFileSync(before, "utf8"), snapshotTree(run3.worktree)) : ["no snapshot of the tree was taken before the verifier"];
       if (mutated.length > 0) obs.mutated = mutated;
     }
     const resultPath = at(`${key}.result.json`);
@@ -34815,20 +35077,20 @@ ${planted.join("\n")}`
       status: obs.result.outcome,
       endedAt: now()
     };
-    const children = run2.children.map((c, i) => i === index ? updated : c);
-    return { run: { ...run2, children }, obs };
+    const children = run3.children.map((c, i) => i === index ? updated : c);
+    return { run: { ...run3, children }, obs };
   };
-  const diffBase = (run2, wt, head, timeoutMs) => {
+  const diffBase = (run3, wt, head, timeoutMs) => {
     const merges = isolatedGit(wt.path, wt.gitDir).text("rev-list", "--min-parents=2", "--max-count=1", `${wt.baseSha}..${head}`).trim();
     if (merges === "") return wt.baseSha;
     try {
       if (!wt.originUrl) throw new Error("no origin URL was recorded when the run was prepared");
-      if (!isSafeBranchRef(run2.base)) throw new Error(`${run2.base} is not a safe branch name`);
+      if (!isSafeBranchRef(run3.base)) throw new Error(`${run3.base} is not a safe branch name`);
       const store = at("base.git");
       const env = hardenedGitEnv({ GIT_TERMINAL_PROMPT: "0" });
       const own = (...args) => execFileSync("git", [...HARDENED_GIT_OPTIONS, ...args], {
         // A relative URL resolves as the repository's own fetches resolve it.
-        cwd: run2.repoRoot,
+        cwd: run3.repoRoot,
         env: { ...env, GIT_DIR: store },
         encoding: "utf8",
         stdio: ["ignore", "pipe", "pipe"],
@@ -34840,7 +35102,7 @@ ${planted.join("\n")}`
           stdio: ["ignore", "pipe", "pipe"]
         });
       }
-      const common = git3(run2.repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir");
+      const common = git3(run3.repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir");
       writeAtomic2(join(store, "objects", "info", "alternates"), `${join(common, "objects")}
 `);
       own(
@@ -34849,7 +35111,7 @@ ${planted.join("\n")}`
         "--quiet",
         "--",
         wt.originUrl,
-        `+refs/heads/${run2.base}:refs/heads/base`
+        `+refs/heads/${run3.base}:refs/heads/base`
       );
       const tip = own("rev-parse", "--verify", "refs/heads/base^{commit}");
       const mergeBase = own("merge-base", head, tip);
@@ -34858,8 +35120,8 @@ ${planted.join("\n")}`
     } catch (error2) {
       const why = errorText3(error2).split("\n")[0];
       noteOnce(
-        `base-tip:${run2.iteration}:${head}`,
-        `the base's tip could not be fetched, so the gate diffs iteration ${run2.iteration} from the commit the run branched from: ${why}`
+        `base-tip:${run3.iteration}:${head}`,
+        `the base's tip could not be fetched, so the gate diffs iteration ${run3.iteration} from the commit the run branched from: ${why}`
       );
       return wt.baseSha;
     }
@@ -34905,19 +35167,19 @@ ${planted.join("\n")}`
     }
     return parsed.data;
   };
-  const gateSpec = (run2, wt, head) => {
+  const gateSpec = (run3, wt, head) => {
     const findings = [];
-    const restore = (path2) => `git checkout ${run2.specCommit} -- ${path2}, then commit it`;
+    const restore = (path2) => `git checkout ${run3.specCommit} -- ${path2}, then commit it`;
     const finding = (id, claim, evidence, expected) => ({
       id: `SPEC-${id}`,
       severity: "blocker",
       category: "spec",
-      ...run2.specPath ? { file: run2.specPath } : {},
+      ...run3.specPath ? { file: run3.specPath } : {},
       claim,
       evidence,
       expected
     });
-    const path = run2.specPath;
+    const path = run3.specPath;
     if (path === null || !isCanonicalPath(path)) {
       findings.push(
         finding(
@@ -34931,13 +35193,13 @@ ${planted.join("\n")}`
     }
     let text2 = committedText(wt, head, path);
     if (text2 === null) {
-      text2 = specOnDisk(run2) ?? (run2.specCommit === null ? null : committedText(wt, run2.specCommit, path));
+      text2 = specOnDisk(run3) ?? (run3.specCommit === null ? null : committedText(wt, run3.specCommit, path));
       findings.push(
         finding(
           "uncommitted",
           `the spec ${path} is not committed on the run branch`,
           `git cat-file blob HEAD:${path} fails`,
-          run2.specCommit === null ? `commit ${path} on the run branch (git add -f ${path} where it is ignored): finalize ships the committed spec` : `the spec as the pipeline committed it: ${restore(path)}; finalize ships the committed spec`
+          run3.specCommit === null ? `commit ${path} on the run branch (git add -f ${path} where it is ignored): finalize ships the committed spec` : `the spec as the pipeline committed it: ${restore(path)}; finalize ships the committed spec`
         )
       );
     }
@@ -34979,7 +35241,7 @@ ${planted.join("\n")}`
           "tampered",
           `the spec ${path} was edited after it was sealed`,
           `contract_sha ${stamped}, the block hashes to ${contractHash(block)}`,
-          run2.specCommit === null ? "the contract as the planner sealed it" : `the contract as sealed: ${restore(path)}`
+          run3.specCommit === null ? "the contract as the planner sealed it" : `the contract as sealed: ${restore(path)}`
         )
       );
     }
@@ -35006,15 +35268,15 @@ ${planted.join("\n")}`
       }
     };
   };
-  const gateWork = async (run2) => {
-    const config2 = configFor(run2);
-    const wt = worktreeRecord(run2);
+  const gateWork = async (run3) => {
+    const config2 = configFor(run3);
+    const wt = worktreeRecord(run3);
     const head = isolatedGit(wt.path, wt.gitDir).text("rev-parse", "--verify", "HEAD^{commit}").trim();
-    const spec = gateSpec(run2, wt, head);
+    const spec = gateSpec(run3, wt, head);
     const findings = [...spec.findings];
     let oracles = [];
     const contractFiles = new Set(
-      run2.specPath && isCanonicalPath(run2.specPath) ? [run2.specPath] : []
+      run3.specPath && isCanonicalPath(run3.specPath) ? [run3.specPath] : []
     );
     if (spec.text !== null) {
       try {
@@ -35028,7 +35290,7 @@ ${planted.join("\n")}`
           id: "SPEC-oracles",
           severity: "blocker",
           category: "spec",
-          ...run2.specPath ? { file: run2.specPath } : {},
+          ...run3.specPath ? { file: run3.specPath } : {},
           claim: `the spec's criteria cannot be read: ${errorText3(error2)}`,
           evidence: "spec-contract criteria",
           expected: "a contract whose criteria the gate can resolve"
@@ -35065,7 +35327,7 @@ ${planted.join("\n")}`
     const baseline = readJson(at("protected-baseline.json"), external_exports.record(external_exports.string(), external_exports.string()));
     if (!baseline) throw new Error("no protected baseline; prepare has not run");
     const timeoutMs = config2.pipeline.gate_timeout_minutes * 6e4;
-    const from = diffBase(run2, wt, head, timeoutMs);
+    const from = diffBase(run3, wt, head, timeoutMs);
     const planned = stageGates(wt.path, config2);
     findings.push(...evidenceFindings(planned));
     const notRun = planned.flatMap(
@@ -35089,14 +35351,14 @@ ${planted.join("\n")}`
       ),
       oracles,
       contractFiles: [...contractFiles],
-      sealed: run2.sealed,
+      sealed: run3.sealed,
       checks,
       exemptPattern: config2.pipeline.scope_exempt_pattern,
       protectedPatterns: protectedPatterns(),
       protectedBaseline: rebaseline(wt, baseline, wt.baseSha, from),
       protectedVolatile: config2.pipeline.protected_volatile,
-      metricsRecord: carriedRecord(run2, wt.path, spec.text),
-      runArtifacts: run2.specPath !== null && isCanonicalPath(run2.specPath) ? { specPath: run2.specPath, slug: specIdentity(run2).slug } : null,
+      metricsRecord: carriedRecord(run3, wt.path, spec.text),
+      runArtifacts: run3.specPath !== null && isCanonicalPath(run3.specPath) ? { specPath: run3.specPath, slug: specIdentity(run3).slug } : null,
       run: gateRunner,
       timeoutMs,
       baseCheck: ({ output, baseSha, changed }) => checkInherited({
@@ -35117,30 +35379,30 @@ ${planted.join("\n")}`
     for (const g of report.gates) {
       if (g.result === "inherited" && g.inherited !== void 0) {
         noteOnce(
-          `inherited:${run2.iteration}:${head}:${g.name}`,
-          `gate ${g.name} fails only on tests that also fail on the base ${g.inherited.base.slice(0, 12)}, so it does not reject iteration ${run2.iteration}: ${g.inherited.files.join(", ")}`
+          `inherited:${run3.iteration}:${head}:${g.name}`,
+          `gate ${g.name} fails only on tests that also fail on the base ${g.inherited.base.slice(0, 12)}, so it does not reject iteration ${run3.iteration}: ${g.inherited.files.join(", ")}`
         );
       } else if (g.result === "fail" && g.baseCheck !== void 0) {
         note(`gate ${g.name}: base check ${g.baseCheck}`, {
-          ref: `base-check:${run2.iteration}:${head}:${g.name}`
+          ref: `base-check:${run3.iteration}:${head}:${g.name}`
         });
       }
     }
     const passed = report.passed && findings.length === 0;
     writeAtomic2(
       at("gated-head.json"),
-      `${JSON.stringify({ head, iteration: run2.iteration, passed })}
+      `${JSON.stringify({ head, iteration: run3.iteration, passed })}
 `
     );
     return {
-      run: run2,
+      run: run3,
       obs: { kind: "gate", report, findings: [...findings, ...reportFindings(report), ...notRun] }
     };
   };
-  const specIdentity = (run2) => {
-    const text2 = specOnDisk(run2);
+  const specIdentity = (run3) => {
+    const text2 = specOnDisk(run3);
     const fm = text2 === null ? {} : parseFrontmatter(text2.replace(/\r\n?/g, "\n")).frontmatter;
-    const fromName = run2.specPath ? basename(run2.specPath, ".md").replace(/^\d+-/, "") : void 0;
+    const fromName = run3.specPath ? basename(run3.specPath, ".md").replace(/^\d+-/, "") : void 0;
     const slug = [fm.slug, fromName].find((s) => s !== void 0 && PLAIN_TOKEN2.test(s)) ?? "spec";
     const raw = (fm.tracker ?? fm.tracker_id ?? "").trim();
     const tracker = raw === "" || raw.toLowerCase() === "none" ? null : raw;
@@ -35151,9 +35413,9 @@ ${planted.join("\n")}`
     for (const s of fresh) byPath.set(s.path, s);
     return [...byPath.values()];
   };
-  const commitSealed = (run2, wt, sealed, headBefore) => {
+  const commitSealed = (run3, wt, sealed, headBefore) => {
     const g = isolatedGit(wt.path, wt.gitDir, { HUSKY: "0", GIT_LITERAL_PATHSPECS: "1" });
-    const subject = `test(${specIdentity(run2).slug}): sealed acceptance tests`;
+    const subject = `test(${specIdentity(run3).slug}): sealed acceptance tests`;
     const paths = sealed.map((s) => s.path);
     const headNow = () => g.text("rev-parse", "--verify", "HEAD^{commit}").trim();
     const refuseStrays = (commit) => {
@@ -35184,9 +35446,9 @@ ${planted.join("\n")}`
     }
     return head;
   };
-  const sealWork = (run2, data, step2) => {
-    const config2 = configFor(run2);
-    const wt = worktreeRecord(run2);
+  const sealWork = (run3, data, step2) => {
+    const config2 = configFor(run3);
+    const wt = worktreeRecord(run3);
     const path = at(`seal-${step2.ref}.json`);
     let marker = readJson(path, SealMarker);
     if (!marker) {
@@ -35196,7 +35458,7 @@ ${planted.join("\n")}`
       const template = config2.gates?.test_one;
       if (!template) {
         throw new Error(
-          `sealing needs gates.test_one in .marvin/config.json as committed at ${run2.base}: the red run uses it`
+          `sealing needs gates.test_one in .marvin/config.json as committed at ${run3.base}: the red run uses it`
         );
       }
       const verdict = sealAuthoredTests({
@@ -35206,25 +35468,25 @@ ${planted.join("\n")}`
         testOne: template,
         run: runner,
         timeoutMs: config2.pipeline.gate_timeout_minutes * 6e4,
-        ...isReseal(run2) ? { base: { sha: wt.baseSha, gitDir: wt.gitDir } } : {}
+        ...isReseal(run3) ? { base: { sha: wt.baseSha, gitDir: wt.gitDir } } : {}
       });
       if (!verdict.ok) {
         const obs2 = { kind: "seal", ok: false, reasons: verdict.reasons, sealed: [] };
-        return { run: run2, obs: obs2 };
+        return { run: run3, obs: obs2 };
       }
       marker = { phase: "sealed", headBefore, sealed: verdict.sealed };
       writeAtomic2(path, `${JSON.stringify(marker)}
 `);
     }
     if (marker.phase === "sealed") {
-      const commit = commitSealed(run2, wt, marker.sealed, marker.headBefore);
+      const commit = commitSealed(run3, wt, marker.sealed, marker.headBefore);
       marker = { ...marker, phase: "committed", commit };
       writeAtomic2(path, `${JSON.stringify(marker)}
 `);
     }
-    writeSealManifest(runDir, mergeSealed2(run2.sealed, marker.sealed));
+    writeSealManifest(runDir, mergeSealed2(run3.sealed, marker.sealed));
     const obs = { kind: "seal", ok: true, reasons: [], sealed: marker.sealed };
-    return { run: run2, obs };
+    return { run: run3, obs };
   };
   const plainFile = (root, rel) => {
     const problem = physicalProblem(root, rel);
@@ -35237,8 +35499,8 @@ ${planted.join("\n")}`
       return { problem: errorText3(error2) };
     }
   };
-  const specCommitFiles = (run2, wt) => {
-    const path = run2.specPath;
+  const specCommitFiles = (run3, wt) => {
+    const path = run3.specPath;
     if (path === null || !isCanonicalPath(path)) {
       return { refused: `the run's spec path is not a repo-relative path: ${String(path)}` };
     }
@@ -35268,11 +35530,11 @@ ${planted.join("\n")}`
     if (ignored !== "") return { files };
     return { files: [...files, { path: record2, bytes: found.bytes }] };
   };
-  const commitApprovedSpec = (run2, wt, marker) => {
+  const commitApprovedSpec = (run3, wt, marker) => {
     const { headBefore, files } = marker;
     const env = { HUSKY: "0", GIT_LITERAL_PATHSPECS: "1" };
     const g = isolatedGit(wt.path, wt.gitDir, env);
-    const branch = run2.branch;
+    const branch = run3.branch;
     if (branch === null || !isSafeBranchRef(branch)) {
       throw new Error(`the run branch is not a safe ref: ${String(branch)}`);
     }
@@ -35280,7 +35542,7 @@ ${planted.join("\n")}`
     if (onBranch !== branch) {
       throw new Error(`the worktree is on ${onBranch}, not the run branch ${branch}`);
     }
-    const subject = `chore(${specIdentity(run2).slug}): approved spec`;
+    const subject = `chore(${specIdentity(run3).slug}): approved spec`;
     const paths = files.map((f) => f.path);
     const verify = (commit) => {
       const parents = g.text("rev-list", "--parents", "-n", "1", commit).trim().split(" ");
@@ -35344,15 +35606,15 @@ ${planted.join("\n")}`
       rmSync(scratch, { recursive: true, force: true });
     }
   };
-  const commitSpecWork = (run2) => {
-    const wt = worktreeRecord(run2);
+  const commitSpecWork = (run3) => {
+    const wt = worktreeRecord(run3);
     const markerFile = at(SPEC_COMMIT_MARKER);
     const headNow = () => isolatedGit(wt.path, wt.gitDir).text("rev-parse", "--verify", "HEAD^{commit}").trim();
     let marker = readJson(markerFile, SpecCommitMarker);
     let commit = marker?.phase === "committed" ? marker.commit : void 0;
     if (commit === void 0) {
       if (marker === null || headNow() === marker.headBefore) {
-        const found = specCommitFiles(run2, wt);
+        const found = specCommitFiles(run3, wt);
         if ("refused" in found) {
           const obs = {
             kind: "spec_commit",
@@ -35360,18 +35622,18 @@ ${planted.join("\n")}`
             commit: null,
             reason: found.refused
           };
-          return { run: run2, obs };
+          return { run: run3, obs };
         }
         const files = found.files.map(({ path, bytes }) => ({ path, sha256: sha256Bytes(bytes) }));
         marker = { phase: "verified", headBefore: headNow(), files };
         writeAtomic2(markerFile, `${JSON.stringify(marker)}
 `);
       }
-      commit = commitApprovedSpec(run2, wt, marker);
+      commit = commitApprovedSpec(run3, wt, marker);
       writeAtomic2(markerFile, `${JSON.stringify({ ...marker, phase: "committed", commit })}
 `);
     }
-    return { run: run2, obs: { kind: "spec_commit", ok: true, commit, reason: null } };
+    return { run: run3, obs: { kind: "spec_commit", ok: true, commit, reason: null } };
   };
   const ghEnv = (config2) => {
     const command = config2.pipeline.github.token_command;
@@ -35385,73 +35647,73 @@ ${planted.join("\n")}`
     }
     return value;
   };
-  const ciWork = async (run2) => {
+  const ciWork = async (run3) => {
     const fake = fakeCi();
     if (fake) {
-      return { run: run2, obs: { kind: "ci", state: fake, failing: fake === "red" ? ["fake-ci"] : [] } };
+      return { run: run3, obs: { kind: "ci", state: fake, failing: fake === "red" ? ["fake-ci"] : [] } };
     }
-    const config2 = configFor(run2);
-    const poll = { stage: run2.stage, ciSince: run2.ciSince };
+    const config2 = configFor(run3);
+    const poll = { stage: run3.stage, ciSince: run3.ciSince };
     const last = readJson(at("ci-poll.json"), CiPoll);
     if (last?.stage === poll.stage && last.ciSince === poll.ciSince) {
       await setTimeout$1(config2.pipeline.ci_poll_seconds * 1e3, void 0, { signal: deps.signal });
     }
     writeAtomic2(at("ci-poll.json"), `${JSON.stringify(poll)}
 `);
-    if (!run2.prUrl) throw new Error("waiting for CI with no pull request");
-    const wt = worktreeRecord(run2);
+    if (!run3.prUrl) throw new Error("waiting for CI with no pull request");
+    const wt = worktreeRecord(run3);
     const expected = isolatedGit(wt.path, wt.gitDir).text("rev-parse", "--verify", "HEAD^{commit}").trim();
     const pending = { kind: "ci", state: "pending", failing: [] };
     try {
       const { pr, runs } = fetchCi({
         worktree: wt.path,
-        prUrl: run2.prUrl,
+        prUrl: run3.prUrl,
         tokenCommand: config2.pipeline.github.token_command
       });
-      if (pr.state === "OPEN" && pr.headRefOid !== expected) return { run: run2, obs: pending };
-      const since = run2.ciSince === null ? Date.now() : Date.parse(run2.ciSince);
+      if (pr.state === "OPEN" && pr.headRefOid !== expected) return { run: run3, obs: pending };
+      const since = run3.ciSince === null ? Date.now() : Date.parse(run3.ciSince);
       const { state, failing } = classifyCi({
         pr,
         runs,
         minutesSincePush: Math.max(0, (Date.now() - since) / 6e4),
         noCiAfterMinutes: config2.pipeline.no_ci_minutes
       });
-      return { run: run2, obs: { kind: "ci", state, failing } };
+      return { run: run3, obs: { kind: "ci", state, failing } };
     } catch (error2) {
       const text2 = `CI state unavailable, read as pending: ${errorText3(error2).split("\n")[0]}`;
-      const wait2 = `ci-unavailable:${run2.stage}:${String(run2.ciSince)}`;
+      const wait2 = `ci-unavailable:${run3.stage}:${String(run3.ciSince)}`;
       if (readEventsTolerant(runDir).some((e) => e.data?.ref === wait2)) note(text2);
       else note(text2, { notify: true, ref: wait2 });
-      return { run: run2, obs: pending };
+      return { run: run3, obs: pending };
     }
   };
-  const finalizeWork = (run2, data) => {
-    const config2 = configFor(run2);
-    const wt = worktreeRecord(run2);
+  const finalizeWork = (run3, data) => {
+    const config2 = configFor(run3);
+    const wt = worktreeRecord(run3);
     const gated = readJson(at("gated-head.json"), GatedHead);
-    const ships = run2.prUrl !== null && run2.haltReason === null;
+    const ships = run3.prUrl !== null && run3.haltReason === null;
     if (ships && (!gated?.passed || !FULL_SHA5.test(gated.head))) {
       throw new Error("finalize needs the commit a passing gate approved, and none is recorded");
     }
-    const metricsRecord = ships && gated && run2.specPath !== null && isCanonicalPath(run2.specPath) ? carriedRecord(run2, wt.path, committedText(wt, gated.head, run2.specPath)) : null;
-    const merge3 = ships && gated && run2.branch !== null ? mergeBaseForFinalize({
+    const metricsRecord = ships && gated && run3.specPath !== null && isCanonicalPath(run3.specPath) ? carriedRecord(run3, wt.path, committedText(wt, gated.head, run3.specPath)) : null;
+    const merge3 = ships && gated && run3.branch !== null ? mergeBaseForFinalize({
       runDir,
       worktree: wt.path,
       gitDir: wt.gitDir,
-      branch: run2.branch,
-      base: run2.base,
-      slug: specIdentity(run2).slug,
+      branch: run3.branch,
+      base: run3.base,
+      slug: specIdentity(run3).slug,
       gatedHead: gated.head
     }) : null;
     if (merge3?.state === "merged") {
-      note(`merged ${run2.base} (${merge3.base.slice(0, 8)}) into the run branch before finalize`, {
+      note(`merged ${run3.base} (${merge3.base.slice(0, 8)}) into the run branch before finalize`, {
         notify: true
       });
     } else if (merge3?.state === "skipped") {
-      note(`did not merge ${run2.base} before finalize: ${merge3.reason}`, { notify: true });
+      note(`did not merge ${run3.base} before finalize: ${merge3.reason}`, { notify: true });
     }
     const result = finalizeRun({
-      run: run2,
+      run: run3,
       runDir,
       worktree: wt.path,
       gitDir: wt.gitDir,
@@ -35459,7 +35721,7 @@ ${planted.join("\n")}`
       retro: data?.retro ?? null,
       events: readEventsTolerant(runDir),
       exposedLessons: readJson(at("lessons-exposed.json"), external_exports.array(external_exports.string())) ?? [],
-      formatCommand: config2.pipeline.format_command ?? inferFormatCommand(run2.repoRoot),
+      formatCommand: config2.pipeline.format_command ?? inferFormatCommand(run3.repoRoot),
       metricsRecord,
       runCommand: runner
     });
@@ -35473,16 +35735,16 @@ ${planted.join("\n")}`
         notify: true
       });
     }
-    return { run: run2, obs: { kind: "finalized" } };
+    return { run: run3, obs: { kind: "finalized" } };
   };
-  const markReady = (run2, step2) => {
+  const markReady = (run3, step2) => {
     if (fakeCi()) {
       noteOnce(step2.ref, "fake CI: the pull request was not marked ready");
-      return { run: run2 };
+      return { run: run3 };
     }
-    if (!run2.prUrl) throw new Error("mark_ready with no pull request");
-    const config2 = configFor(run2);
-    const wt = worktreeRecord(run2);
+    if (!run3.prUrl) throw new Error("mark_ready with no pull request");
+    const config2 = configFor(run3);
+    const wt = worktreeRecord(run3);
     const env = ghEnv(config2);
     const gh2 = (...args) => execFileSync("gh", args, {
       cwd: wt.path,
@@ -35490,10 +35752,10 @@ ${planted.join("\n")}`
       encoding: "utf8",
       stdio: ["ignore", "pipe", "pipe"]
     });
-    const pull = fetchPull(gh2, prRef(run2.prUrl));
-    if (!pull.draft) return { run: run2 };
+    const pull = fetchPull(gh2, prRef(run3.prUrl));
+    if (!pull.draft) return { run: run3 };
     try {
-      gh2("pr", "ready", run2.prUrl);
+      gh2("pr", "ready", run3.prUrl);
     } catch (error2) {
       const stderr = String(error2.stderr ?? "").trim();
       const why = (stderr || errorText3(error2)).split("\n")[0];
@@ -35502,61 +35764,61 @@ ${planted.join("\n")}`
         `the pull request stays a draft: GitHub has no REST call that marks it ready, and gh pr ready failed (${why}); mark it ready on GitHub`
       );
     }
-    return { run: run2 };
+    return { run: run3 };
   };
-  const renameBranch = (run2, step2) => {
-    const config2 = configFor(run2);
-    const wt = worktreeRecord(run2);
-    const { slug, tracker } = specIdentity(run2);
+  const renameBranch = (run3, step2) => {
+    const config2 = configFor(run3);
+    const wt = worktreeRecord(run3);
+    const { slug, tracker } = specIdentity(run3);
     const target = branchName(config2.pipeline.branch_template, {
       tracker: tracker ?? config2.pipeline.tracker_default,
       slug
     });
-    const fallback = `${target}-${run2.id}`;
+    const fallback = `${target}-${run3.id}`;
     for (const name of [target, fallback]) {
       if (!isSafeBranchRef(name)) throw new Error(`the run branch name is not a safe ref: ${name}`);
     }
     const current = git3(wt.path, "symbolic-ref", "--short", "HEAD");
-    if (current === target || current === fallback) return { run: { ...run2, branch: current } };
-    if (current !== run2.branch) {
-      throw new Error(`the worktree is on ${current}, not the run branch ${String(run2.branch)}`);
+    if (current === target || current === fallback) return { run: { ...run3, branch: current } };
+    if (current !== run3.branch) {
+      throw new Error(`the worktree is on ${current}, not the run branch ${String(run3.branch)}`);
     }
     try {
       renameRunBranch(wt.path, target);
-      return { run: { ...run2, branch: target } };
+      return { run: { ...run3, branch: target } };
     } catch (error2) {
       if (!/already exists/.test(errorText3(error2))) throw error2;
       renameRunBranch(wt.path, fallback);
       noteOnce(step2.ref, `branch ${target} is taken; the run branch is ${fallback}`);
-      return { run: { ...run2, branch: fallback } };
+      return { run: { ...run3, branch: fallback } };
     }
   };
-  const work = async (run2, kind, data, step2) => {
+  const work = async (run3, kind, data, step2) => {
     switch (kind) {
       case "commit_spec":
-        return commitSpecWork(run2);
+        return commitSpecWork(run3);
       case "gate":
       case "seal": {
-        const commonBefore = snapshotGitCommon(run2.repoRoot);
-        const done = kind === "gate" ? await gateWork(run2) : sealWork(run2, data, step2);
-        const planted = diffGitCommon(commonBefore, snapshotGitCommon(run2.repoRoot));
+        const commonBefore = snapshotGitCommon(run3.repoRoot);
+        const done = kind === "gate" ? await gateWork(run3) : sealWork(run3, data, step2);
+        const planted = diffGitCommon(commonBefore, snapshotGitCommon(run3.repoRoot));
         if (planted.length > 0 && (done.obs.kind === "gate" || done.obs.kind === "seal")) {
           return { ...done, obs: { ...done.obs, leaked: planted } };
         }
         return done;
       }
       case "ci":
-        return ciWork(run2);
+        return ciWork(run3);
       case "finalize":
-        return finalizeWork(run2, data);
+        return finalizeWork(run3, data);
       case "mark_ready":
-        return markReady(run2, step2);
+        return markReady(run3, step2);
       case "rename_branch":
-        return renameBranch(run2, step2);
+        return renameBranch(run3, step2);
       case "snapshot": {
-        if (run2.worktree === null) throw new Error("snapshot with no worktree");
-        writeAtomic2(at("snapshot.txt"), snapshotTree(run2.worktree));
-        return { run: run2 };
+        if (run3.worktree === null) throw new Error("snapshot with no worktree");
+        writeAtomic2(at("snapshot.txt"), snapshotTree(run3.worktree));
+        return { run: run3 };
       }
     }
   };
@@ -35623,7 +35885,7 @@ function init(flags) {
   const id = newRunId(now);
   const runDir = runDirFor(repoRoot, id);
   if (existsSync(runDir)) throw new Error(`run ${id} already exists at ${runDir}`);
-  const run2 = initRun({
+  const run3 = initRun({
     id,
     repoRoot,
     base,
@@ -35635,7 +35897,7 @@ function init(flags) {
     now
   });
   mkdirPrivate(runDir);
-  saveRun(runDir, run2);
+  saveRun(runDir, run3);
   print({ runId: id, runDir });
 }
 var START_WAIT_MS = 15e3;
@@ -35681,7 +35943,7 @@ async function start(flags) {
 }
 async function engine(flags) {
   const runDir = runDirOf(flags);
-  const run2 = loadRun(runDir);
+  const run3 = loadRun(runDir);
   const controller = new AbortController();
   const stop = () => controller.abort();
   process.once("SIGTERM", stop);
@@ -35689,7 +35951,7 @@ async function engine(flags) {
   const deps = createRuntime({
     runDir,
     pluginRoot: PLUGIN_ROOT,
-    rubric: rubricFor(PLUGIN_ROOT, run2.repoRoot),
+    rubric: rubricFor(PLUGIN_ROOT, run3.repoRoot),
     signal: controller.signal
   });
   const done = await runEngine(runDir, deps);
@@ -35723,10 +35985,10 @@ function judge(flags) {
   if (by !== void 0 && !ANSWERERS.includes(by)) {
     throw new Error(`--answered-by must be one of ${ANSWERERS.join(", ")}, not ${by}`);
   }
-  const run2 = loadRun(runDir);
+  const run3 = loadRun(runDir);
   const raw = JSON.parse(readFileSync(flag(flags, "answer-file"), "utf8"));
   const answer = answerJudgment(runDir, id, raw, {
-    rubric: rubricFor(PLUGIN_ROOT, run2.repoRoot)
+    rubric: rubricFor(PLUGIN_ROOT, run3.repoRoot)
   });
   if (by !== void 0) {
     appendEvent(runDir, {
@@ -35741,11 +36003,11 @@ function judge(flags) {
 }
 function status(flags) {
   const runDir = runDirOf(flags);
-  const run2 = loadRun(runDir);
+  const run3 = loadRun(runDir);
   print({
-    ...run2,
+    ...run3,
     runDir,
-    orchestrator: orchestratorOf(runDir, run2),
+    orchestrator: orchestratorOf(runDir, run3),
     engineAlive: engineAlive(runDir)
   });
 }
@@ -35757,24 +36019,24 @@ function list(flags) {
   const rows = groups.flatMap(
     (group) => subdirs(join(root, group)).flatMap((id) => {
       const runDir = join(root, group, id);
-      let run2;
+      let run3;
       try {
-        run2 = loadRun(runDir);
+        run3 = loadRun(runDir);
       } catch {
         return [];
       }
-      if (repoRoot !== void 0 && !sameDir(run2.repoRoot, repoRoot)) return [];
+      if (repoRoot !== void 0 && !sameDir(run3.repoRoot, repoRoot)) return [];
       return [
         {
-          id: run2.id,
+          id: run3.id,
           runDir,
-          repoRoot: run2.repoRoot,
-          stage: run2.stage,
-          haltReason: run2.haltReason,
-          prUrl: run2.prUrl,
-          orchestrator: orchestratorOf(runDir, run2),
+          repoRoot: run3.repoRoot,
+          stage: run3.stage,
+          haltReason: run3.haltReason,
+          prUrl: run3.prUrl,
+          orchestrator: orchestratorOf(runDir, run3),
           engineAlive: engineAlive(runDir),
-          updatedAt: run2.updatedAt
+          updatedAt: run3.updatedAt
         }
       ];
     })
@@ -35903,15 +36165,15 @@ var OPTIONS = {
 };
 async function main(argv) {
   const [command, ...rest] = argv;
-  const run2 = command === void 0 ? void 0 : COMMANDS[command];
-  if (run2 === void 0) {
+  const run3 = command === void 0 ? void 0 : COMMANDS[command];
+  if (run3 === void 0) {
     process.stderr.write(`usage: marvin-pipe <${Object.keys(COMMANDS).join("|")}> [--flags]
 `);
     return 1;
   }
   try {
     const { values } = parseArgs({ args: [...rest], options: OPTIONS, strict: true });
-    await run2(values);
+    await run3(values);
     return 0;
   } catch (error2) {
     const message = error2 instanceof Error ? error2.message : String(error2);
