@@ -22,7 +22,7 @@ test("quickstart renders the header, prereq, and four numbered install steps in 
   await expect(page.locator("h1")).toHaveText("Quickstart.");
   await expect(page.locator(".prereq")).toContainText("Before you start");
   // The runtime floor the bundled server needs (root package.json engines, docs/getting-started.md).
-  await expect(page.locator(".prereq")).toContainText("Node.js 20 or later");
+  await expect(page.locator(".prereq")).toContainText("Node.js 22 or later");
 
   // The four step headings, in document order — scoped to `.qbody h3` so the agentbox's own
   // <h3> ("Working with an agent?") is excluded (it is the fifth h3 on the page).

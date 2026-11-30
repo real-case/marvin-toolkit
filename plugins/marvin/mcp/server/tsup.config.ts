@@ -29,7 +29,7 @@ export default defineConfig({
   entry: { server: "src/server.ts", "marvin-pipe": "src/pipeline/cli.ts" },
   outDir: "dist",
   format: ["esm"],
-  target: "node20",
+  target: "node22",
   bundle: true,
   splitting: false,
   sourcemap: false,

@@ -10,8 +10,8 @@
 // casts.ts do. It is deliberately a STRAIGHT re-export with an explicit type annotation — no `as`
 // cast, no filtering, no transformation. Two reasons, both load-bearing:
 //
-//   1. test/seo.test.mjs reads pages.json directly (node:test cannot import TypeScript, and the
-//      Node-20 CI leg has no transpile step). Any transformation here would divorce that guard
+//   1. test/seo.test.mjs reads pages.json directly (node:test cannot import TypeScript, and there
+//      is no transpile step). Any transformation here would divorce that guard
 //      from what the consumers actually see.
 //   2. The annotation is what makes --resolveJsonModule structurally check the JSON's real
 //      contents against PageMeta for free. An `as` cast would silence exactly that check.

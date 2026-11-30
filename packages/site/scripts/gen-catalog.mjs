@@ -16,7 +16,7 @@
 //
 // The two `.ts` sources are pure data (a type-only import / no imports), so they are read by
 // transpiling them in memory with the `typescript` devDep and importing the result as a data: URL
-// — no Node flags, works on Node 20+ (only `astro build` needs Node 22). If a future edit gave
+// — no Node flags, works on every supported Node (only `astro build` needs Node 22.12). If a future edit gave
 // either source a runtime import, the data: import would throw a bare-specifier error and the
 // catalog.test.mjs suite would fail — the drift is CI-caught, not silent.
 import { readFileSync, readdirSync, writeFileSync, mkdirSync } from "node:fs";

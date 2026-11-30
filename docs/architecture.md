@@ -24,7 +24,7 @@ Code on `/plugin install`:
 - **Agents** under `agents/*.md` are Claude Code subagents with constrained tool access.
 - **Hooks** under `hooks/` are the one exception to "auto-loaded and then inert": two blocking `PreToolUse` guards that the host runs before every `Bash` tool call, armed from the moment the plugin is present. They can refuse a call, and the [configuration reference](./configuration.md#hooks) states what they block and how to turn them off.
 
-The server itself is a TypeScript MCP server that targets Node.js 20 or later. It is
+The server itself is a TypeScript MCP server that targets Node.js 22 or later. It is
 bundled with `tsup` into a single self-contained `dist/server.js` that is committed to
 the repository, so installation never runs a build step. The ten widgets are a
 separate browser workspace built to committed, self-contained HTML.

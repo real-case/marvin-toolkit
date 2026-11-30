@@ -130,7 +130,7 @@ test("the eval step must be unconditional, intolerant of failure, immediately af
   // Each mutation is the shipped workflow with exactly one thing wrong.
   const rejected = {
     "carries if": mutated((_doc, steps) => {
-      evalStepOf(steps).if = "matrix.node == '20'";
+      evalStepOf(steps).if = "matrix.node == '24'";
     }),
     "carries continue-on-error": mutated((_doc, steps) => {
       evalStepOf(steps)["continue-on-error"] = true;
@@ -162,7 +162,7 @@ test("the eval step must be unconditional, intolerant of failure, immediately af
 test("the lint-skills step is unconditional, intolerant of failure, and immediately before Lint manifests", () => {
   const rejected = {
     "carries if": mutated((_doc, steps) => {
-      skillsStepOf(steps).if = "matrix.node == '20'";
+      skillsStepOf(steps).if = "matrix.node == '24'";
     }),
     "carries continue-on-error": mutated((_doc, steps) => {
       skillsStepOf(steps)["continue-on-error"] = true;

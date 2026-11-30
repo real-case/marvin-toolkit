@@ -1,10 +1,10 @@
 // Node-version build guard (spec 004-website-scaffold, F5).
 //
-// Astro 7 requires Node >=22.12.0, but the repo's CI matrix also runs Node 20 — the
-// plugin's supported floor, which the site must not raise. Root `npm run build` fans out
-// to every workspace on both legs, so on Node <22.12 this guard no-ops with a notice
-// (keeping the Node-20 leg green); on a supported Node it runs the real `astro build`
-// and forwards its exit code. The real build + e2e run on the Node-22 CI leg.
+// Astro 7 requires Node >=22.12.0, while the plugin's supported floor is `engines: >=22`,
+// which the site must not raise. Root `npm run build` fans out to every workspace, so on a
+// Node below 22.12 (an early 22.x) this guard no-ops with a notice instead of failing the
+// whole build; on a supported Node it runs the real `astro build` and forwards its exit
+// code. Both CI legs (Node 22 and 24) meet the floor; the e2e runs on the Node-24 leg.
 import { spawnSync } from "node:child_process";
 
 const REQUIRED = [22, 12, 0]; // matches Astro 7.1.x's Node floor
@@ -25,7 +25,7 @@ function meets(cur, req) {
 if (!meets(current, REQUIRED)) {
   console.log(
     `[marvin-site] Node ${process.versions.node} < ${REQUIRED.join(".")} — skipping ` +
-      "`astro build` (the site targets Node >=22.12; this keeps the Node-20 CI leg green).",
+      "`astro build` (the site targets Node >=22.12; below it the root build stays green).",
   );
   process.exit(0);
 }

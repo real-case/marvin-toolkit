@@ -6,6 +6,17 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.41.0] — 2026-11-30
+
+### Changed
+
+- **Node.js 24 is the primary target, and the runtime floor is now Node.js 22.** Node 20 reached
+  end of life on 2026-04-30, so the plugin no longer supports it: `engines` is `>=22`, the server
+  bundle targets `node22`, and CI runs on Node 22 and 24, with Node 24 as the leg that carries
+  coverage, the `dist/` and widget drift guards, Storybook and the site e2e. Node 22 stays
+  supported until its own end of life (2027-04-30). `.nvmrc` pins Node 24 for contributors, and
+  `@types/node` follows the Node 24 line so the source cannot reach for APIs newer than it.
+
 ## [0.40.2] — 2026-11-30
 
 ### Fixed

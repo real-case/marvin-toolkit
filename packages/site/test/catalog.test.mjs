@@ -2,7 +2,7 @@
 // counts guard (AC1–AC3). Mirrors theme-tokens.test.mjs: node:test, assert/strict, sibling sources
 // read by relative path (no cross-workspace package import). It regenerates via the pure helpers
 // exported from the generator and compares against source + the committed file, so a plugin change
-// that is not regenerated fails CI on both Node legs (the browser-free `test` runs on Node 20 + 22).
+// that is not regenerated fails CI on both Node legs (the browser-free `test` runs on Node 22 + 24).
 
 import { test } from "node:test";
 import assert from "node:assert/strict";
