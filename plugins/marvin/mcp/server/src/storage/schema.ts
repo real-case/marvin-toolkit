@@ -1,6 +1,13 @@
 import { z } from "zod";
 import { validatePrefix } from "../pipeline/command.js";
 import { volatileEntryProblem } from "../pipeline/volatile.js";
+import {
+  DEFAULT_ALLOWED_DOMAINS,
+  DEFAULT_DENY_READ,
+  domainProblem,
+  readPathProblem,
+  writePathProblem,
+} from "../pipeline/child-sandbox.js";
 
 export const TaskType = z.enum(["bug", "feature", "chore", "spike"]);
 export type TaskType = z.infer<typeof TaskType>;
@@ -294,6 +301,21 @@ const regexField = (field: string) =>
       }
     });
 
+/** A string list whose every entry `problem` accepts; the issue names the field and the entry. */
+const listOf = (field: string, problem: (entry: string) => string | null) =>
+  z.array(z.string()).superRefine((list, ctx) => {
+    list.forEach((entry, i) => {
+      const why = problem(entry);
+      if (why !== null) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          message: `${field} entry ${entry} is refused: ${why}`,
+          path: [i],
+        });
+      }
+    });
+  });
+
 /**
  * Settings of the autopilot pipeline (`marvin-pipe`), read from the BASE commit's
  * `.marvin/config.json`, never from a run worktree. Every key has a default, so an absent
@@ -372,6 +394,25 @@ export const PipelineConfig = z.object({
       });
     })
     .default(["git", "npm run", "npm ci", "npx --no"]),
+  /**
+   * Claude Code's OS sandbox around every child's Bash commands (ADR-0061): writes confined to
+   * the worktree, git's paths, a per-run npm cache and `allow_write`; reads kept from `deny_read`;
+   * network confined to `allowed_domains`. Fails closed.
+   */
+  child_sandbox: z
+    .object({
+      enabled: z.boolean().default(true),
+      allowed_domains: listOf("allowed_domains", domainProblem).default([
+        ...DEFAULT_ALLOWED_DOMAINS,
+      ]),
+      /** Paths outside the worktree a child may write; the engine adds git's and the npm cache. */
+      allow_write: listOf("allow_write", writePathProblem).default([]),
+      /** Paths a child may not read: credentials and keys in the home directory. */
+      deny_read: listOf("deny_read", readPathProblem).default([...DEFAULT_DENY_READ]),
+      /** Linux only: bubblewrap inside an unprivileged container (weaker isolation). */
+      weaker_nested: z.boolean().default(false),
+    })
+    .default({}),
 });
 export type PipelineConfig = z.infer<typeof PipelineConfig>;
 

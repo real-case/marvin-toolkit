@@ -554,6 +554,28 @@ const PIPELINE_DEFAULTS = {
   format_command: null,
   conventions: "",
   allowed_commands: ["git", "npm run", "npm ci", "npx --no"],
+  child_sandbox: {
+    enabled: true,
+    allowed_domains: ["github.com", "api.github.com", "registry.npmjs.org"],
+    allow_write: [],
+    deny_read: [
+      "~/.ssh",
+      "~/.aws",
+      "~/.azure",
+      "~/.config/gcloud",
+      "~/.gnupg",
+      "~/.kube",
+      "~/.docker",
+      "~/.netrc",
+      "~/.npmrc",
+      "~/.yarnrc.yml",
+      "~/.pypirc",
+      "~/.git-credentials",
+      "~/.claude",
+      "~/.claude.json",
+    ],
+    weaker_nested: false,
+  },
 };
 
 test("an empty config parses to every pipeline default, inner ones included", () => {
