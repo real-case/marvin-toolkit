@@ -8,6 +8,12 @@ follows semver independently of the surrounding marketplace.
 
 ## [0.42.0] — 2026-11-30
 
+### Upgrade note
+
+- **`context7` and `gitmcp` are no longer started by the plugin** (ADR-0060). If you rely on
+  them, add them to your own Claude Code configuration after updating; the commands are under
+  Changed below. No `/marvin:` command needs them.
+
 ### Changed
 
 - **The plugin no longer starts `context7` and `gitmcp`.** Its `.mcp.json` now registers only
