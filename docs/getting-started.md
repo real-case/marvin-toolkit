@@ -14,7 +14,7 @@ the same underlying skill.
 Before you start, make sure you have the following in place:
 
 - **Claude Code**, in the terminal, the desktop app, or an IDE extension. Marvin is a Claude Code plugin and does not run on its own.
-- **Node.js 20 or later**, which the bundled MCP server needs at runtime. Confirm your version with `node --version`.
+- **Node.js 22 or later** (Node 24 LTS recommended), which the bundled MCP server needs at runtime. Confirm your version with `node --version`.
 - **git**, and ideally the **GitHub CLI (`gh`)** authenticated, since the commit, pull-request, and board workflows build on them.
 
 You do not need to clone this repository or run a build step. The plugin ships with its

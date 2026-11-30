@@ -34,7 +34,7 @@ export async function importTs(relPath) {
     bundle: true,
     format: "esm",
     platform: "node",
-    target: "node20",
+    target: "node22",
     packages: "external",
     outfile: tmpfile,
     logLevel: "silent",
