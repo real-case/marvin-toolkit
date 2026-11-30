@@ -38,7 +38,7 @@ Conceptual tour: [`docs/architecture.md`](docs/architecture.md). Config schema a
 ```
 plugins/marvin/
 ├── .claude-plugin/plugin.json        # name: "marvin"
-├── .mcp.json                         # server key "marvin" (+ context7, gitmcp)
+├── .mcp.json                         # server key "marvin" only (context7/gitmcp are opt-in, ADR-0060)
 ├── skills/<command>/SKILL.md         # source of truth for prompt bodies (dir name == command)
 ├── commands/<command>.md             # thin slash wrappers that read the matching SKILL.md
 ├── agents/*.md                       # Claude Code subagents
