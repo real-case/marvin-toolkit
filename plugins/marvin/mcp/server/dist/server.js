@@ -4,9 +4,9 @@ import { join, dirname, posix, basename, isAbsolute, relative, sep, resolve } fr
 import { fileURLToPath } from 'url';
 import process2 from 'process';
 import { execFileSync, spawn, spawnSync } from 'child_process';
+import { homedir } from 'os';
 import { createHash } from 'crypto';
 import { performance } from 'perf_hooks';
-import { homedir } from 'os';
 
 const require$1 = createRequire(import.meta.url);
 var __create = Object.create;
@@ -29388,6 +29388,25 @@ function volatileEntryProblem(entry) {
   }
   return null;
 }
+var DEFAULT_ALLOWED_DOMAINS = [
+  "github.com",
+  "api.github.com",
+  "registry.npmjs.org"
+];
+var DEFAULT_ALLOW_WRITE = ["~/.npm"];
+var DOMAIN = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/i;
+function domainProblem(domain) {
+  if (domain === "*") return "a bare * allows every host";
+  if (!DOMAIN.test(domain)) return "expected host, *.host or host:port";
+  return null;
+}
+function writePathProblem(path) {
+  if (/[\n\0]/.test(path)) return "contains a newline or NUL";
+  if (!path.startsWith("/") && !path.startsWith("~/")) return "must be absolute or start with ~/";
+  if (path === "/" || path === "~/" || path === "~")
+    return "would open the whole filesystem or home";
+  return null;
+}
 
 // src/storage/schema.ts
 var TaskType = external_exports.enum(["bug", "feature", "chore", "spike"]);
@@ -29528,6 +29547,18 @@ var regexField = (field) => external_exports.string().min(1).superRefine((value,
     });
   }
 });
+var listOf = (field, problem) => external_exports.array(external_exports.string()).superRefine((list, ctx) => {
+  list.forEach((entry, i) => {
+    const why = problem(entry);
+    if (why !== null) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        message: `${field} entry ${entry} is refused: ${why}`,
+        path: [i]
+      });
+    }
+  });
+});
 var PipelineConfig = external_exports.object({
   /** Run branch name; placeholders `{tracker}` and `{slug}`. */
   branch_template: external_exports.string().min(1).default("feature/{tracker}--{slug}"),
@@ -29591,7 +29622,20 @@ var PipelineConfig = external_exports.object({
         });
       }
     });
-  }).default(["git", "npm run", "npm ci", "npx --no"])
+  }).default(["git", "npm run", "npm ci", "npx --no"]),
+  /**
+   * Claude Code's OS sandbox around every child's Bash commands (ADR-0061): writes confined to
+   * the worktree plus `allow_write`, network confined to `allowed_domains`. Fails closed.
+   */
+  child_sandbox: external_exports.object({
+    enabled: external_exports.boolean().default(true),
+    allowed_domains: listOf("allowed_domains", domainProblem).default([
+      ...DEFAULT_ALLOWED_DOMAINS
+    ]),
+    allow_write: listOf("allow_write", writePathProblem).default([...DEFAULT_ALLOW_WRITE]),
+    /** Linux only: bubblewrap inside an unprivileged container (weaker isolation). */
+    weaker_nested: external_exports.boolean().default(false)
+  }).default({})
 });
 var Config = external_exports.object({
   base_branch: external_exports.string().default("dev"),
@@ -44338,7 +44382,7 @@ function huntStatus(env2) {
 }
 
 // src/server.ts
-var VERSION = "0.42.0";
+var VERSION = "0.43.0";
 var env = loadEnv();
 var packRoot = packRootFromMeta(import.meta.url);
 await runPackServer({

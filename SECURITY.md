@@ -48,9 +48,17 @@ children that edit the repository and run its test commands without a human appr
 step. They run as your OS user, with your environment and credentials, in a git worktree
 outside the repository. The guards under `plugins/marvin/pipeline/hooks/` keep them on the
 run branch, refuse protected and sealed files, and keep `gh` to the run's own pull request,
-but a child that writes a test file and runs it executes code no guard inspects. Run the
-autopilot only on repositories whose content you trust, and use a container or a dedicated
-OS user when a task could be steered by untrusted input such as an issue body.
+but a child that writes a test file and runs it executes code no guard inspects. So every
+child runs its Bash commands in Claude Code's OS sandbox
+([ADR-0061](docs/adr/0061-autopilot-children-os-sandbox.md)): writes stay in the worktree, the
+git common directory and `pipeline.child_sandbox.allow_write`, and the network reaches only
+`pipeline.child_sandbox.allowed_domains` (by default `github.com`, `api.github.com` and
+`registry.npmjs.org`). The pipeline fails closed: a host without the sandbox (native Windows,
+WSL1, Linux without `bwrap` and `socat`) runs no child unless the project sets
+`child_sandbox.enabled: false`. The sandbox covers Bash and its child processes, not hooks, MCP
+servers or Claude Code itself, and a domain on the list is reachable with every credential the
+child holds. Run the autopilot only on repositories whose content you trust, and use a container
+or a dedicated OS user when a task could be steered by untrusted input such as an issue body.
 
 Marvin registers no external MCP server; `plugins/marvin/.mcp.json` holds only its own
 `marvin` server. The `marvin-researcher` agent can use two optional documentation servers

@@ -6,7 +6,7 @@ import { fileURLToPath } from 'url';
 import { setTimeout as setTimeout$1 } from 'timers/promises';
 import { parseArgs, isDeepStrictEqual } from 'util';
 import { randomBytes, randomUUID, createHash } from 'crypto';
-import { tmpdir, homedir } from 'os';
+import { tmpdir, homedir, release } from 'os';
 import { Script, createContext } from 'vm';
 import 'process';
 
@@ -26582,14 +26582,14 @@ async function runEngine(runDir, deps) {
     throw new Error("the fixtures judge needs a fixtures directory");
   }
   if (!existsSync(join(runDir, "run.json"))) throw new Error(`no run at ${runDir}`);
-  const release = acquireLock(runDir);
+  const release2 = acquireLock(runDir);
   try {
     return await drive(runDir, deps);
   } catch (error2) {
     noteStop(runDir, error2, deps.signal);
     throw error2;
   } finally {
-    release();
+    release2();
   }
 }
 function readEventsFrom(runDir, cursor) {
@@ -27051,6 +27051,78 @@ function resolveOracles(specText2, opts = {}) {
     reason: resolved.command === null ? resolved.reason : null
   }));
 }
+var DEFAULT_ALLOWED_DOMAINS = [
+  "github.com",
+  "api.github.com",
+  "registry.npmjs.org"
+];
+var DEFAULT_ALLOW_WRITE = ["~/.npm"];
+var DOMAIN = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/i;
+function domainProblem(domain) {
+  if (domain === "*") return "a bare * allows every host";
+  if (!DOMAIN.test(domain)) return "expected host, *.host or host:port";
+  return null;
+}
+function writePathProblem(path) {
+  if (/[\n\0]/.test(path)) return "contains a newline or NUL";
+  if (!path.startsWith("/") && !path.startsWith("~/")) return "must be absolute or start with ~/";
+  if (path === "/" || path === "~/" || path === "~")
+    return "would open the whole filesystem or home";
+  return null;
+}
+function childSandboxSettings(config2, extraWrite = []) {
+  for (const d of config2.allowed_domains) {
+    const problem = domainProblem(d);
+    if (problem !== null) throw new Error(`child_sandbox.allowed_domains entry ${d}: ${problem}`);
+  }
+  const allowWrite = [.../* @__PURE__ */ new Set([...extraWrite, ...config2.allow_write])];
+  for (const p of allowWrite) {
+    const problem = writePathProblem(p);
+    if (problem !== null) throw new Error(`child_sandbox write path ${p}: ${problem}`);
+  }
+  return {
+    enabled: true,
+    failIfUnavailable: true,
+    allowUnsandboxedCommands: false,
+    // The allowlist stays the gate: a sandboxed command is not thereby a permitted one.
+    autoAllowBashIfSandboxed: false,
+    excludedCommands: [],
+    ...config2.weaker_nested ? { enableWeakerNestedSandbox: true } : {},
+    network: { allowedDomains: [...config2.allowed_domains] },
+    filesystem: { allowWrite }
+  };
+}
+var onPath = (command) => {
+  try {
+    execFileSync("sh", ["-c", `command -v ${command}`], { stdio: "ignore" });
+    return true;
+  } catch {
+    return false;
+  }
+};
+var currentHost = () => ({
+  platform: process.platform,
+  release: release(),
+  has: onPath
+});
+function sandboxUnavailable(host = currentHost()) {
+  const off = "or set pipeline.child_sandbox.enabled to false to run children unsandboxed";
+  switch (host.platform) {
+    case "darwin":
+      return existsSync("/usr/bin/sandbox-exec") || host.has("sandbox-exec") ? null : `macOS has no sandbox-exec, which Claude Code's sandbox needs; ${off}`;
+    case "linux": {
+      if (/-Microsoft$/.test(host.release)) {
+        return `WSL1 has no sandbox support in Claude Code; run under WSL2, ${off}`;
+      }
+      const missing = ["bwrap", "socat"].filter((c) => !host.has(c));
+      return missing.length === 0 ? null : `Claude Code's sandbox needs ${missing.join(" and ")} on PATH (install bubblewrap and socat); ${off}`;
+    }
+    case "win32":
+      return `native Windows has no sandbox in Claude Code; run under WSL2, ${off}`;
+    default:
+      return `Claude Code's sandbox does not support ${host.platform}; ${off}`;
+  }
+}
 
 // src/storage/schema.ts
 var TaskType = external_exports.enum(["bug", "feature", "chore", "spike"]);
@@ -27191,6 +27263,18 @@ var regexField = (field) => external_exports.string().min(1).superRefine((value,
     });
   }
 });
+var listOf = (field, problem) => external_exports.array(external_exports.string()).superRefine((list2, ctx) => {
+  list2.forEach((entry, i) => {
+    const why = problem(entry);
+    if (why !== null) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        message: `${field} entry ${entry} is refused: ${why}`,
+        path: [i]
+      });
+    }
+  });
+});
 var PipelineConfig = external_exports.object({
   /** Run branch name; placeholders `{tracker}` and `{slug}`. */
   branch_template: external_exports.string().min(1).default("feature/{tracker}--{slug}"),
@@ -27254,7 +27338,20 @@ var PipelineConfig = external_exports.object({
         });
       }
     });
-  }).default(["git", "npm run", "npm ci", "npx --no"])
+  }).default(["git", "npm run", "npm ci", "npx --no"]),
+  /**
+   * Claude Code's OS sandbox around every child's Bash commands (ADR-0061): writes confined to
+   * the worktree plus `allow_write`, network confined to `allowed_domains`. Fails closed.
+   */
+  child_sandbox: external_exports.object({
+    enabled: external_exports.boolean().default(true),
+    allowed_domains: listOf("allowed_domains", domainProblem).default([
+      ...DEFAULT_ALLOWED_DOMAINS
+    ]),
+    allow_write: listOf("allow_write", writePathProblem).default([...DEFAULT_ALLOW_WRITE]),
+    /** Linux only: bubblewrap inside an unprivileged container (weaker isolation). */
+    weaker_nested: external_exports.boolean().default(false)
+  }).default({})
 });
 var Config = external_exports.object({
   base_branch: external_exports.string().default("dev"),
@@ -33945,7 +34042,7 @@ ${read(`${role}.md`)}`;
   return { system, user: renderTemplate(read(`${role}.context.md`), vars) };
 }
 var EDIT_TOOLS = "Edit|Write|MultiEdit|NotebookEdit";
-function buildRoleSettings(role, hooksDir) {
+function buildRoleSettings(role, hooksDir, sandbox = null) {
   const realHooksDir = realpathSync(hooksDir);
   const hook = (file) => ({
     type: "command",
@@ -33971,7 +34068,12 @@ function buildRoleSettings(role, hooksDir) {
     { matcher: "SendMessage", hooks: [hook("message-log.mjs")] },
     { matcher: "*", hooks: [hook("heartbeat.mjs")] }
   ];
-  return { outputStyle: "default", hooks: { PreToolUse: pre, PostToolUse: post } };
+  return {
+    outputStyle: "default",
+    hooks: { PreToolUse: pre, PostToolUse: post },
+    // `childSandboxSettings` (ADR-0061); null only when the project turned the sandbox off.
+    ...sandbox ? { sandbox } : {}
+  };
 }
 
 // src/pipeline/runtime.ts
@@ -34521,6 +34623,19 @@ ${planted.join("\n")}`
       return {};
     }
   };
+  let unavailable = null;
+  const osSandbox = (run2, config2) => {
+    const block = config2.pipeline.child_sandbox;
+    if (!block.enabled) {
+      noteOnce(
+        "config:child_sandbox",
+        `pipeline.child_sandbox.enabled is false in ${CONFIG_PATH} at ${run2.base}: children run Bash without the OS sandbox, so code they run can reach any host`
+      );
+      return null;
+    }
+    const common = git3(run2.repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir");
+    return childSandboxSettings(block, sandbox.enabled ? [common, runDir] : [common]);
+  };
   const redactEnv = (env) => Object.fromEntries(
     Object.entries(env).map(([k, v]) => [
       k,
@@ -34572,8 +34687,11 @@ ${planted.join("\n")}`
     const settingsPath = at(`${role}.settings.json`);
     writeAtomic2(systemPromptPath, system);
     writeAtomic2(at(`${key}.prompt.md`), user);
-    writeAtomic2(settingsPath, `${JSON.stringify(buildRoleSettings(role, hooksDir), null, 2)}
-`);
+    writeAtomic2(
+      settingsPath,
+      `${JSON.stringify(buildRoleSettings(role, hooksDir, osSandbox(run2, config2)), null, 2)}
+`
+    );
     const schema = readFileSync(join(schemasDir, `${role}.schema.json`), "utf8").trim();
     const allowedTools = READ_ONLY_ROLES.has(role) ? readOnlyAllowedTools(role === "verifier" ? probePrefixes(config2) : []) : writingAllowedTools(config2.pipeline.allowed_commands);
     let resumeSessionId;
@@ -34605,6 +34723,12 @@ ${planted.join("\n")}`
     const live = { ...real, env: { ...real.env, ...sandboxEnv, ...childGhToken(role, config2) } };
     const fakeFile = process.env[fakeVariable(role)] || null;
     const fakeScript = fakeFile ? resolveOrNull(process.env[fakeScriptVariable(role)]) : null;
+    if (!fakeFile && config2.pipeline.child_sandbox.enabled) {
+      unavailable ??= { reason: (o.osSandboxCheck ?? sandboxUnavailable)() };
+      if (unavailable.reason !== null) {
+        throw new Error(`cannot launch ${role} in the OS sandbox: ${unavailable.reason}`);
+      }
+    }
     const cmd = fakeFile ? { ...live, argv: fakeArgv(fakeFile, role, run2, key, fakeScript) } : live;
     const sandboxed = sandbox.enabled ? { sandbox: { modelOverride: sandbox.modelOverride, planned: planned.assignment } } : {};
     writeAtomic2(

@@ -6,6 +6,31 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.43.0] — 2026-11-30
+
+### Upgrade note
+
+- **The autopilot now needs Claude Code's sandbox on the host.** On Linux and WSL2 install
+  `bubblewrap` and `socat`; macOS needs nothing. On native Windows, WSL1 or a host that cannot
+  run the sandbox, a run stops before its first child unless `.marvin/config.json` sets
+  `pipeline.child_sandbox.enabled: false`. A project whose tests reach hosts other than GitHub
+  and the npm registry, or write caches other than `~/.npm`, lists them under
+  `pipeline.child_sandbox`.
+
+### Security
+
+- **Autopilot children run their Bash commands in Claude Code's OS sandbox, with a network
+  allowlist** ([ADR-0061](../../docs/adr/0061-autopilot-children-os-sandbox.md)). A writing
+  child runs with `acceptEdits`, the run's `GH_TOKEN` and commands such as `npm run`, so a test
+  it wrote could send the token or the code anywhere, a channel the command-line guards cannot
+  see. Each child's `--settings` now enables the sandbox with `failIfUnavailable`,
+  `allowUnsandboxedCommands: false` and `autoAllowBashIfSandboxed: false`: writes stay in the
+  worktree, the git common directory and `pipeline.child_sandbox.allow_write` (default `~/.npm`),
+  and the network reaches only `pipeline.child_sandbox.allowed_domains` (default `github.com`,
+  `api.github.com`, `registry.npmjs.org`). The engine refuses to launch a child on a host without
+  the sandbox and names what is missing; `child_sandbox.enabled: false` opts out and is noted in
+  the run's journal.
+
 ## [0.42.0] — 2026-11-30
 
 ### Upgrade note

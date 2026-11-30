@@ -144,6 +144,8 @@ function setup({
     rubric,
     ...(loadConfig ? {} : { config: Config.parse(config) }),
     pollMs: 20,
+    // The `claude` on PATH is a stub, so the host's sandbox support does not matter here.
+    osSandboxCheck: () => null,
     ...options,
   });
   return { repo, home, runDir, run, deps };
@@ -1162,7 +1164,13 @@ test("in the sandbox a real child runs on the override's model and finds the gh 
     MARVIN_PIPELINE_FAKE_CI: "green",
   };
   await withSandbox(sandbox, async () => {
-    const deps = createRuntime({ runDir: s.runDir, pluginRoot, rubric, pollMs: 20 });
+    const deps = createRuntime({
+      runDir: s.runDir,
+      pluginRoot,
+      rubric,
+      pollMs: 20,
+      osSandboxCheck: () => null,
+    });
     const run = { ...s.run, stage: "executing", iteration: 1 };
     const planned = { model: "opus", effort: "high" };
     // A real child: the `claude` on PATH is this file's failing stub, so nothing is launched.
@@ -1223,6 +1231,96 @@ test("outside the sandbox a model override is refused, and no shim is written", 
   assert.equal(cmd.sandbox, undefined);
   assert.equal(existsSync(join(s.runDir, "sandbox-bin")), false);
   await waitFor(s.deps, spawned);
+});
+
+test("every child's settings carry the OS sandbox, with the git common dir writable (ADR-0061)", async () => {
+  const s = await prepared();
+  const run = { ...s.run, stage: "executing", iteration: 1 };
+  await withFake(s.runDir, "executor", DONE, async () => {
+    await waitFor(
+      s.deps,
+      s.deps.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("sb")),
+    );
+  });
+  const settings = JSON.parse(readFileSync(join(s.runDir, "executor.settings.json"), "utf8"));
+  const common = realpathSync(join(s.repo, ".git"));
+  assert.equal(settings.sandbox.enabled, true);
+  assert.equal(settings.sandbox.failIfUnavailable, true);
+  assert.equal(settings.sandbox.allowUnsandboxedCommands, false);
+  assert.equal(settings.sandbox.autoAllowBashIfSandboxed, false);
+  assert.deepEqual(settings.sandbox.network.allowedDomains, [
+    "github.com",
+    "api.github.com",
+    "registry.npmjs.org",
+  ]);
+  assert.deepEqual(
+    settings.sandbox.filesystem.allowWrite.map((p) => (p.startsWith("/") ? realpathSync(p) : p)),
+    [common, "~/.npm"],
+  );
+  assert.ok(!settings.sandbox.filesystem.allowWrite.includes(s.runDir), "the run dir stays closed");
+});
+
+test("a project's own allowlist replaces the default one", async () => {
+  const s = await prepared({
+    config: {
+      pipeline: {
+        child_sandbox: {
+          allowed_domains: ["api.github.com", "*.internal.example:8443"],
+          allow_write: [],
+        },
+      },
+    },
+  });
+  const run = { ...s.run, stage: "executing", iteration: 1 };
+  await withFake(s.runDir, "executor", DONE, async () => {
+    await waitFor(
+      s.deps,
+      s.deps.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("own")),
+    );
+  });
+  const { sandbox } = JSON.parse(readFileSync(join(s.runDir, "executor.settings.json"), "utf8"));
+  assert.deepEqual(sandbox.network.allowedDomains, ["api.github.com", "*.internal.example:8443"]);
+  assert.equal(sandbox.filesystem.allowWrite.length, 1, "only the git common dir");
+});
+
+test("a real child on a host without the sandbox is refused before it launches", async () => {
+  const s = await prepared({ options: { osSandboxCheck: () => "no bwrap here" } });
+  const run = { ...s.run, stage: "executing", iteration: 1 };
+  assert.throws(
+    () => s.deps.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("nosb")),
+    /cannot launch executor in the OS sandbox: no bwrap here/,
+  );
+  assert.equal(existsSync(join(s.runDir, "r1-executor-1.command.json")), false);
+  // A faked child runs no Bash, so the host does not matter to it.
+  await withFake(s.runDir, "executor", DONE, async () => {
+    const done = await waitFor(
+      s.deps,
+      s.deps.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("nosb-fake")),
+    );
+    assert.equal(done.obs.result.outcome, "done");
+  });
+});
+
+test("a project that turns the sandbox off launches unsandboxed children and is told once", async () => {
+  const s = await prepared({
+    config: { pipeline: { child_sandbox: { enabled: false } } },
+    options: { osSandboxCheck: () => "never asked" },
+  });
+  const run = { ...s.run, stage: "executing", iteration: 1 };
+  await withFake(s.runDir, "executor", DONE, async () => {
+    await waitFor(
+      s.deps,
+      s.deps.spawnChild(run, spawnAction("executor", 1, EXECUTOR_CONTEXT), step("off1")),
+    );
+    await waitFor(
+      s.deps,
+      s.deps.spawnChild(run, spawnAction("executor", 2, EXECUTOR_CONTEXT), step("off2")),
+    );
+  });
+  const settings = JSON.parse(readFileSync(join(s.runDir, "executor.settings.json"), "utf8"));
+  assert.equal(settings.sandbox, undefined);
+  const told = events(s.runDir).filter((e) => /child_sandbox\.enabled is false/.test(e.text ?? ""));
+  assert.equal(told.length, 1);
 });
 
 test("a crash retry of the same iteration writes files of its own", async () => {

@@ -76,3 +76,9 @@ test("hook commands name the real hooks directory, never a symlinked spelling of
 test("a hooks directory that does not exist is an error, not a settings file full of dead paths", () => {
   assert.throws(() => buildRoleSettings("executor", join(base, "nope")), /ENOENT/);
 });
+
+test("the sandbox block goes in as the settings file's sandbox key, and only when given", () => {
+  const block = { enabled: true, network: { allowedDomains: [] } };
+  assert.deepEqual(buildRoleSettings("executor").sandbox, undefined);
+  assert.deepEqual(build("executor", H, block).sandbox, block);
+});

@@ -554,6 +554,12 @@ const PIPELINE_DEFAULTS = {
   format_command: null,
   conventions: "",
   allowed_commands: ["git", "npm run", "npm ci", "npx --no"],
+  child_sandbox: {
+    enabled: true,
+    allowed_domains: ["github.com", "api.github.com", "registry.npmjs.org"],
+    allow_write: ["~/.npm"],
+    weaker_nested: false,
+  },
 };
 
 test("an empty config parses to every pipeline default, inner ones included", () => {

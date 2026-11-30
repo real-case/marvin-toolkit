@@ -101,6 +101,7 @@ import {
   writeSealManifest,
 } from "./seal.js";
 import { buildRoleSettings } from "./settings.js";
+import { childSandboxSettings, sandboxUnavailable } from "./child-sandbox.js";
 import { classify, readChildState, summaryLine, type WaitResult } from "./wait.js";
 import {
   branchName,
@@ -261,6 +262,11 @@ export interface RuntimeOptions {
    * the gate stage, which uses `shellRunnerAsync` so that a stop request can end a gate.
    */
   runner?: Runner;
+  /**
+   * Why Claude Code's sandbox cannot start on this host, or null (ADR-0061). Default
+   * `sandboxUnavailable`; a test whose `claude` is a stub passes one that answers null.
+   */
+  osSandboxCheck?: () => string | null;
 }
 
 /** An absolute path for a non-empty value, else null. */
@@ -1004,6 +1010,28 @@ export function createRuntime(o: RuntimeOptions): EngineDeps {
     }
   };
 
+  /** Whether this host can start Claude Code's sandbox, asked once per engine. */
+  let unavailable: { reason: string | null } | null = null;
+
+  /**
+   * The `sandbox` block of a child's settings (ADR-0061), or null when the project turned it off,
+   * which is told once. Writes reach the worktree, the repository's git common directory (where a
+   * linked worktree's commits land) and `allow_write`; in harness mode also the run directory,
+   * where the `gh` shim keeps its pull request.
+   */
+  const osSandbox = (run: Run, config: Config): Record<string, unknown> | null => {
+    const block = config.pipeline.child_sandbox;
+    if (!block.enabled) {
+      noteOnce(
+        "config:child_sandbox",
+        `pipeline.child_sandbox.enabled is false in ${CONFIG_PATH} at ${run.base}: children run Bash without the OS sandbox, so code they run can reach any host`,
+      );
+      return null;
+    }
+    const common = git(run.repoRoot, "rev-parse", "--path-format=absolute", "--git-common-dir");
+    return childSandboxSettings(block, sandbox.enabled ? [common, runDir] : [common]);
+  };
+
   /** The child's environment as `<key>.command.json` records it: a credential is named, not kept. */
   const redactEnv = (env: Record<string, string>): Record<string, string> =>
     Object.fromEntries(
@@ -1072,7 +1100,10 @@ export function createRuntime(o: RuntimeOptions): EngineDeps {
     const settingsPath = at(`${role}.settings.json`);
     writeAtomic(systemPromptPath, system);
     writeAtomic(at(`${key}.prompt.md`), user);
-    writeAtomic(settingsPath, `${JSON.stringify(buildRoleSettings(role, hooksDir), null, 2)}\n`);
+    writeAtomic(
+      settingsPath,
+      `${JSON.stringify(buildRoleSettings(role, hooksDir, osSandbox(run, config)), null, 2)}\n`,
+    );
     const schema = readFileSync(join(schemasDir, `${role}.schema.json`), "utf8").trim();
     const allowedTools = READ_ONLY_ROLES.has(role)
       ? readOnlyAllowedTools(role === "verifier" ? probePrefixes(config) : [])
@@ -1111,6 +1142,14 @@ export function createRuntime(o: RuntimeOptions): EngineDeps {
     const live = { ...real, env: { ...real.env, ...sandboxEnv, ...childGhToken(role, config) } };
     const fakeFile = process.env[fakeVariable(role)] || null;
     const fakeScript = fakeFile ? resolveOrNull(process.env[fakeScriptVariable(role)]) : null;
+    // ADR-0061: a real child on a host without the sandbox is refused here, before it launches;
+    // its own `failIfUnavailable` would stop it at startup anyway. A faked child runs no Bash.
+    if (!fakeFile && config.pipeline.child_sandbox.enabled) {
+      unavailable ??= { reason: (o.osSandboxCheck ?? sandboxUnavailable)() };
+      if (unavailable.reason !== null) {
+        throw new Error(`cannot launch ${role} in the OS sandbox: ${unavailable.reason}`);
+      }
+    }
     const cmd: ChildCommand = fakeFile
       ? { ...live, argv: fakeArgv(fakeFile, role, run, key, fakeScript) }
       : live;
