@@ -180,6 +180,39 @@ test("a stop request ends a running command's whole process tree and rejects wit
   assert.equal(survivors(`sleep ${m}`), "");
 });
 
+test("a TERM that reaches the supervisor right after it starts the command still ends the command's tree", async () => {
+  // The stop above races the supervisor's start: the runner's TERM may land the moment the
+  // supervisor has spawned the shell. A preload makes that moment certain, sending the TERM from
+  // inside the supervisor as its spawn returns, so a handler installed after the spawn would miss
+  // it, the supervisor would die alone, and the result would wait for the sleeps to end.
+  const m = marker();
+  const preload = join(mkdtempSync(join(tmpdir(), "gate-term-")), "term-after-spawn.cjs");
+  writeFileSync(
+    preload,
+    `const cp = require("node:child_process");
+const spawn = cp.spawn;
+cp.spawn = (...args) => {
+  const child = spawn(...args);
+  process.kill(process.pid, "SIGTERM");
+  return child;
+};
+`,
+  );
+  const saved = process.env.NODE_OPTIONS;
+  process.env.NODE_OPTIONS = `--require ${JSON.stringify(preload)}`;
+  const started = Date.now();
+  let running;
+  try {
+    running = g.shellRunnerAsync(`trap '' TERM; sleep ${m} & sleep ${m} & wait`, tmpdir(), 60_000);
+  } finally {
+    if (saved === undefined) delete process.env.NODE_OPTIONS;
+    else process.env.NODE_OPTIONS = saved;
+  }
+  await running;
+  assert.ok(Date.now() - started < 8000, `the stop took ${Date.now() - started} ms`);
+  assert.equal(survivors(`sleep ${m}`), "");
+});
+
 test("a runner given a signal already aborted starts nothing", async () => {
   const m = marker();
   const controller = new AbortController();

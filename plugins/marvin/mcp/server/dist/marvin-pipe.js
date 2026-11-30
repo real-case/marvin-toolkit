@@ -20058,7 +20058,7 @@ var SUPERVISOR_GRACE_MS = 5e3;
 var SUPERVISOR = `
 const { spawn } = require("node:child_process");
 const { constants } = require("node:os");
-const child = spawn("/bin/sh", ["-c", process.argv[1]], { detached: true, stdio: "inherit" });
+let child = null;
 let stopping = false;
 const signalGroup = (sig) => { try { process.kill(-child.pid, sig); } catch {} };
 const stop = () => {
@@ -20070,6 +20070,7 @@ const stop = () => {
 process.on("SIGTERM", stop);
 process.on("SIGINT", stop);
 process.on("SIGHUP", stop);
+child = spawn("/bin/sh", ["-c", process.argv[1]], { detached: true, stdio: "inherit" });
 child.on("error", (e) => { process.stderr.write("error: " + e.message + "\\n"); process.exit(127); });
 child.on("exit", (code, signal) => {
   if (stopping) signalGroup("SIGKILL");
