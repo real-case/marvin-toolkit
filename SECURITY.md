@@ -54,7 +54,7 @@ OS user when a task could be steered by untrusted input such as an issue body.
 
 Marvin registers no external MCP server; `plugins/marvin/.mcp.json` holds only its own
 `marvin` server. The `marvin-researcher` agent can use two optional documentation servers
-that you add yourself ([ADR-0059](docs/adr/0059-external-mcp-servers-opt-in.md)):
+that you add yourself ([ADR-0060](docs/adr/0060-external-mcp-servers-opt-in.md)):
 `context7`, which runs a pinned npm package through `npx`, and `gitmcp`, which is a remote
 service. Once enabled, both return content written by third parties, which can carry prompt
 injection, and both send your queries to a third-party service. Together with access to your

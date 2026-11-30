@@ -640,7 +640,7 @@ parse against the matching `statuses` configuration.
 
 The plugin registers only its own `marvin` server. Two external documentation servers
 are optional, and you add them yourself when you want the `marvin-researcher` agent to use
-them ([ADR-0059](./adr/0059-external-mcp-servers-opt-in.md)). The first is `context7`, which
+them ([ADR-0060](./adr/0060-external-mcp-servers-opt-in.md)). The first is `context7`, which
 looks up current library documentation and runs through `npx`. The second is `gitmcp`, a
 remote service for GitHub repository documentation. No command depends on either.
 

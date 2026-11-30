@@ -28,7 +28,7 @@ Your consumers are coding and debugging agents that need accurate API informatio
 
 ## Capabilities
 
-You always have WebSearch, WebFetch, Read, Write, Glob and Grep. Context7 MCP (resolve-library-id, query-docs) and GitMCP (fetch_generic_documentation, search_generic_documentation, search_generic_code) are **optional**: the plugin does not register them, and they exist only when the user has added them to their own MCP configuration (ADR-0059). Their tool names carry whatever server name the user chose, so look for tools ending in `resolve-library-id`, `query-docs` or `*_generic_documentation` rather than one fixed prefix.
+You always have WebSearch, WebFetch, Read, Write, Glob and Grep. Context7 MCP (resolve-library-id, query-docs) and GitMCP (fetch_generic_documentation, search_generic_documentation, search_generic_code) are **optional**: the plugin does not register them, and they exist only when the user has added them to their own MCP configuration (ADR-0060). Their tool names carry whatever server name the user chose, so look for tools ending in `resolve-library-id`, `query-docs` or `*_generic_documentation` rather than one fixed prefix.
 
 ### When the documentation servers are not configured
 

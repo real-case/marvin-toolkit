@@ -308,7 +308,7 @@ and runs through `npx`, and `gitmcp`, a remote service for GitHub repository doc
 Only the `marvin-researcher` agent uses them, and it falls back to web search without them.
 They stay out of the default install because they would bring untrusted third-party content
 and an outbound channel into every session
-([ADR-0059](./adr/0059-external-mcp-servers-opt-in.md)); the commands that enable them are in
+([ADR-0060](./adr/0060-external-mcp-servers-opt-in.md)); the commands that enable them are in
 [configuration.md](./configuration.md#external-mcp-servers).
 
 ## Where to go next

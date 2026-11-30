@@ -290,7 +290,7 @@ rationale is folded into 0001, 0013, and 0018.
 | [0013](./docs/adr/0013-self-contained-server-bundle.md) | Self-contained committed server bundle | Accepted |
 | [0014](./docs/adr/0014-distribution-release-model.md) | Distribution and release model (git tag to GitHub Release; no npm) | Accepted |
 | [0015](./docs/adr/0015-verify-shell-trust-boundary.md) | `verify` shell-execution trust boundary | Accepted |
-| [0016](./docs/adr/0016-bundled-external-mcp-deps.md) | Bundled external MCP dependencies (context7, gitmcp) | Superseded by 0059 |
+| [0016](./docs/adr/0016-bundled-external-mcp-deps.md) | Bundled external MCP dependencies (context7, gitmcp) | Superseded by 0060 |
 | [0017](./docs/adr/0017-adversarial-critic-gates.md) | Adversarial critic gates in the task pipeline | Accepted |
 | [0018](./docs/adr/0018-three-doors-instrument-taxonomy.md) | Three doors and the instrument taxonomy | Accepted |
 | [0019](./docs/adr/0019-branching-and-pr-flow.md) | Branching model: release `main`, integration `dev`, changes via PRs | Accepted |
@@ -333,7 +333,7 @@ rationale is folded into 0001, 0013, and 0018.
 | [0056](./docs/adr/0056-oracle-red-for-the-right-reason.md) | An oracle run is classified, and only "ran and failed" counts as a red | Accepted |
 | [0057](./docs/adr/0057-subagent-model-tiers.md) | Subagents run on Opus only where their judgment is the last check | Accepted |
 | [0058](./docs/adr/0058-autopilot-inherited-gate-failures.md) | The autopilot gate does not charge a run with failures its base already has | Accepted |
-| [0059](./docs/adr/0059-external-mcp-servers-opt-in.md) | External documentation MCP servers are opt-in | Accepted |
+| [0060](./docs/adr/0060-external-mcp-servers-opt-in.md) | External documentation MCP servers are opt-in | Accepted |
 
 ## Contributing
 

@@ -1,4 +1,4 @@
-# ADR 0059 — External documentation MCP servers are opt-in
+# ADR 0060 — External documentation MCP servers are opt-in
 
 | Field         | Value |
 | ------------- | ----- |

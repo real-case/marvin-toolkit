@@ -14,7 +14,7 @@ follows semver independently of the surrounding marketplace.
   the `marvin` server, so a default install adds no third-party documentation content and no
   outbound channel to a session that already holds your repository, and sessions stop paying
   the two servers' tool-definition tokens
-  ([ADR-0059](../../docs/adr/0059-external-mcp-servers-opt-in.md), superseding ADR-0016). Both
+  ([ADR-0060](../../docs/adr/0060-external-mcp-servers-opt-in.md), superseding ADR-0016). Both
   servers are now opt-in. To keep them after this update, add them to your own configuration:
   `claude mcp add --scope user context7 -- npx -y @upstash/context7-mcp@3.2.1` and
   `claude mcp add --scope user --transport http gitmcp https://gitmcp.io/docs`; the other
