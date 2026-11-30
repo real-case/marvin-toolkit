@@ -119,6 +119,19 @@ test("both critics converge: a ledger on re-dispatch, a coverage matrix, the sha
     assert.ok(body.includes("## Ledger"), `${file}: no Ledger section`);
     assert.ok(body.includes("### Re-dispatch"), `${file}: no Re-dispatch procedure`);
     assert.ok(body.includes("[missed]"), `${file}: no [missed] tag`);
+    assert.ok(body.includes("[introduced]"), `${file}: no [introduced] tag`);
+    assert.ok(
+      flat.includes("git diff <previous snapshot> <snapshot>"),
+      `${file}: the delta is not taken from the snapshots`,
+    );
+    assert.ok(
+      flat.includes("The coverage matrix is required on every pass"),
+      `${file}: the matrix is not required on a re-dispatch`,
+    );
+    assert.ok(
+      flat.includes("A `NEEDS_CONTEXT` re-dispatch is not a critic-loop re-dispatch"),
+      `${file}: a NEEDS_CONTEXT retry is treated as a later pass`,
+    );
     assert.ok(flat.includes("never the search"), `${file}: the budget limits the search`);
     assert.ok(!flat.includes("further warnings not listed"), `${file}: warnings are dropped again`);
 
@@ -156,7 +169,20 @@ test("both critics converge: a ledger on re-dispatch, a coverage matrix, the sha
       flat.includes("ADR-0062"),
       `${label}: the re-dispatch inputs are not tied to ADR-0062`,
     );
+    assert.ok(/snapshot/.test(flat), `${label}: no snapshot is passed`);
   }
+  // The receipt is read back by the critic's next pass, so the "never an input"
+  // rule must not say otherwise.
+  const start = readText(join(SKILLS, "task-start", "SKILL.md")).replace(/\s+/g, " ");
+  assert.ok(
+    !start.includes("The receipt is a record, never an input."),
+    "task-start still says no one reads the receipt",
+  );
+  const rubric = readText(join(PLUGIN, RUBRIC)).replace(/\s+/g, " ");
+  assert.ok(
+    rubric.includes("No silent promotion"),
+    "the rubric forbids raising a misjudged warning",
+  );
 });
 
 test("the four call sites write the receipt, and task-implement writes it after the join", () => {

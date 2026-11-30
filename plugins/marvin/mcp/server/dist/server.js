@@ -31422,7 +31422,9 @@ var CritiqueSchema = external_exports.object({
     still_open: external_exports.number().int().nonnegative(),
     regressed: external_exports.number().int().nonnegative()
   }).optional(),
-  missed: external_exports.number().int().nonnegative().optional()
+  snapshot: external_exports.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/, "snapshot must be a git object id").optional(),
+  missed: external_exports.number().int().nonnegative().optional(),
+  introduced: external_exports.number().int().nonnegative().optional()
 }).superRefine((value, ctx) => {
   const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
   if (unable && !value.inability) {
@@ -31432,12 +31434,32 @@ var CritiqueSchema = external_exports.object({
       message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)"
     });
   }
-  for (const field of ["ledger", "missed"]) {
+  for (const field of ["ledger", "missed", "introduced"]) {
     if (value[field] !== void 0 && (value.pass ?? 1) < 2) {
       ctx.addIssue({
         code: external_exports.ZodIssueCode.custom,
         path: [field],
         message: `${field} describes a re-dispatch and requires pass >= 2`
+      });
+    }
+  }
+  const blockers = value.compliance.blockers + value.quality.blockers;
+  const late2 = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (late2 > blockers) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: `missed + introduced (${late2}) cannot exceed the blockers the axes count (${blockers})`
+    });
+  }
+  if (value.coverage) {
+    const reported = blockers + value.compliance.warnings + value.quality.warnings > 0;
+    const rowed = value.coverage.some((row) => row.result === "findings");
+    if (reported !== rowed) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: ["coverage"],
+        message: reported ? "the axes count findings but no coverage row is `findings`" : "a coverage row is `findings` but the axes count no blocker or warning"
       });
     }
   }
@@ -34488,6 +34510,7 @@ var MetricEventShape = external_exports.object({
   blockers: external_exports.number().int().nonnegative().optional(),
   warnings: external_exports.number().int().nonnegative().optional(),
   missed: external_exports.number().int().nonnegative().optional(),
+  introduced: external_exports.number().int().nonnegative().optional(),
   gate: external_exports.enum(METRIC_GATES).optional(),
   call: external_exports.number().int().positive().optional()
 });
@@ -34511,11 +34534,21 @@ var MetricEventSchema = MetricEventShape.superRefine((value, ctx) => {
       });
     }
   }
-  if (value.missed !== void 0 && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+  for (const field of ["missed", "introduced"]) {
+    if (value[field] !== void 0 && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} is recorded on a critic-verdict of a re-dispatch (pass >= 2)`
+      });
+    }
+  }
+  const late2 = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (value.blockers !== void 0 && late2 > value.blockers) {
     ctx.addIssue({
       code: external_exports.ZodIssueCode.custom,
       path: ["missed"],
-      message: "missed is recorded on a critic-verdict of a re-dispatch (pass >= 2)"
+      message: `missed + introduced (${late2}) cannot exceed blockers (${value.blockers})`
     });
   }
   if (value.kind === "gate-call" && value.verdict !== void 0) {
@@ -36820,14 +36853,24 @@ function rollUpMetrics(input) {
     spec: budgetExceeded("marvin-tm-spec-critic"),
     diff: budgetExceeded("marvin-tm-diff-critic")
   };
-  const missedBy = (critic) => {
+  const firstVerdicts = /* @__PURE__ */ new Map();
+  for (const e of events ?? []) {
+    if (e.kind !== "critic-verdict") continue;
+    const k = `${e.critic}#${e.pass}`;
+    if (!firstVerdicts.has(k)) firstVerdicts.set(k, e);
+  }
+  const lateBy = (critic, field) => {
     if (!events) return null;
-    const counts2 = events.filter((e) => e.kind === "critic-verdict" && e.critic === critic).map((e) => e.missed).filter((n) => typeof n === "number");
+    const counts2 = [...firstVerdicts.values()].filter((e) => e.critic === critic).map((e) => e[field]).filter((n) => typeof n === "number");
     return counts2.length ? counts2.reduce((a, b) => a + b, 0) : null;
   };
   const critic_missed = {
-    spec: missedBy("marvin-tm-spec-critic"),
-    diff: missedBy("marvin-tm-diff-critic")
+    spec: lateBy("marvin-tm-spec-critic", "missed"),
+    diff: lateBy("marvin-tm-diff-critic", "missed")
+  };
+  const critic_introduced = {
+    spec: lateBy("marvin-tm-spec-critic", "introduced"),
+    diff: lateBy("marvin-tm-diff-critic", "introduced")
   };
   const rework = {
     seals,
@@ -36836,7 +36879,8 @@ function rollUpMetrics(input) {
     fix_rounds,
     runs_before_green,
     critic_budget_exceeded,
-    critic_missed
+    critic_missed,
+    critic_introduced
   };
   const sources = {
     spec: presence(input.spec),
@@ -39443,7 +39487,10 @@ var MetricsInput = external_exports.object({
   blockers: external_exports.number().int().nonnegative().optional().describe("record (critic-verdict): the critic's blocker count."),
   warnings: external_exports.number().int().nonnegative().optional().describe("record (critic-verdict): the critic's warning count."),
   missed: external_exports.number().int().nonnegative().optional().describe(
-    "record (critic-verdict, pass >= 2 only): blockers raised on lines the previous pass already read and the fix did not touch \u2014 the critic's `missed` count."
+    "record (critic-verdict, pass >= 2 only): blockers raised on text the previous pass already read and the fix did not touch \u2014 the critic's `missed` count."
+  ),
+  introduced: external_exports.number().int().nonnegative().optional().describe(
+    "record (critic-verdict, pass >= 2 only): blockers in the fix's own lines or what depends on them \u2014 the critic's `introduced` count."
   ),
   gate: external_exports.enum(METRIC_GATES).optional().describe("record (gate-call): which deterministic gate was called."),
   call: external_exports.number().int().positive().optional().describe(
@@ -39498,6 +39545,7 @@ var EVENT_FIELDS = [
   "blockers",
   "warnings",
   "missed",
+  "introduced",
   "gate",
   "call"
 ];
@@ -39753,7 +39801,7 @@ function renderDigest(b, record2, terminalBlocks, ignored) {
     `- R3 fix rounds: ${r.fix_rounds ? `verify-gate ${r.fix_rounds.verify_gate} \xB7 critic ${r.fix_rounds.critic} \xB7 red-green ${r.fix_rounds.red_green}` : "\u2014"}`,
     `- R4 runs before first green: ${r.runs_before_green ?? "\u2014"}`,
     `- R5 critic budget exceeded: spec ${yesNo(r.critic_budget_exceeded?.spec)} \xB7 diff ${yesNo(r.critic_budget_exceeded?.diff)}`,
-    `- R6 missed by an earlier pass: spec ${r.critic_missed?.spec ?? "\u2014"} \xB7 diff ${r.critic_missed?.diff ?? "\u2014"}`
+    `- R6 late blockers (missed / introduced by a fix): spec ${r.critic_missed?.spec ?? "\u2014"} / ${r.critic_introduced?.spec ?? "\u2014"} \xB7 diff ${r.critic_missed?.diff ?? "\u2014"} / ${r.critic_introduced?.diff ?? "\u2014"}`
   ];
   if (b.notes.length) lines.push("", "## Notes", ...b.notes.map((n) => `- ${n}`));
   return lines.join("\n");
@@ -41847,10 +41895,23 @@ external_exports.object({
   /** Re-dispatch only: the previous pass's findings, as this pass judged them. */
   ledger: CritiqueLedger.optional(),
   /**
-   * Re-dispatch only: blockers this pass raised on lines the previous pass
-   * already read and the fix did not touch — what the first pass missed.
+   * The git object id of what this pass judged: for the diff critic a tree of
+   * the whole working tree, untracked files included; for the spec critic the
+   * spec's blob. A re-dispatch diffs the previous receipt's snapshot against
+   * its own to find the delta, rather than trusting the caller's edit list.
    */
-  missed: external_exports.number().int().nonnegative().optional()
+  snapshot: external_exports.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/, "snapshot must be a git object id").optional(),
+  /**
+   * Re-dispatch only: blockers this pass raised on text the previous pass
+   * already read and the fix did not touch — what the earlier pass missed,
+   * including a previous warning raised to a blocker.
+   */
+  missed: external_exports.number().int().nonnegative().optional(),
+  /**
+   * Re-dispatch only: blockers in the fix's own lines, or in text that depends
+   * on them, that no earlier pass reported — what the fix introduced.
+   */
+  introduced: external_exports.number().int().nonnegative().optional()
 }).superRefine((value, ctx) => {
   const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
   if (unable && !value.inability) {
@@ -41860,12 +41921,32 @@ external_exports.object({
       message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)"
     });
   }
-  for (const field of ["ledger", "missed"]) {
+  for (const field of ["ledger", "missed", "introduced"]) {
     if (value[field] !== void 0 && (value.pass ?? 1) < 2) {
       ctx.addIssue({
         code: external_exports.ZodIssueCode.custom,
         path: [field],
         message: `${field} describes a re-dispatch and requires pass >= 2`
+      });
+    }
+  }
+  const blockers = value.compliance.blockers + value.quality.blockers;
+  const late2 = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (late2 > blockers) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: `missed + introduced (${late2}) cannot exceed the blockers the axes count (${blockers})`
+    });
+  }
+  if (value.coverage) {
+    const reported = blockers + value.compliance.warnings + value.quality.warnings > 0;
+    const rowed = value.coverage.some((row) => row.result === "findings");
+    if (reported !== rowed) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: ["coverage"],
+        message: reported ? "the axes count findings but no coverage row is `findings`" : "a coverage row is `findings` but the axes count no blocker or warning"
       });
     }
   }
@@ -41921,6 +42002,8 @@ var MetricEventShape2 = external_exports.object({
    * already read and the fix did not touch (ADR-0062).
    */
   missed: external_exports.number().int().nonnegative().optional(),
+  /** critic-verdict on a re-dispatch: blockers the fix itself introduced (ADR-0062). */
+  introduced: external_exports.number().int().nonnegative().optional(),
   // gate-call
   gate: MetricGate.optional(),
   /** The call number for this gate on this task, incremented per re-run. */
@@ -41953,11 +42036,21 @@ MetricEventShape2.superRefine((value, ctx) => {
       });
     }
   }
-  if (value.missed !== void 0 && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+  for (const field of ["missed", "introduced"]) {
+    if (value[field] !== void 0 && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} is recorded on a critic-verdict of a re-dispatch (pass >= 2)`
+      });
+    }
+  }
+  const late2 = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (value.blockers !== void 0 && late2 > value.blockers) {
     ctx.addIssue({
       code: external_exports.ZodIssueCode.custom,
       path: ["missed"],
-      message: "missed is recorded on a critic-verdict of a re-dispatch (pass >= 2)"
+      message: `missed + introduced (${late2}) cannot exceed blockers (${value.blockers})`
     });
   }
   if (value.kind === "gate-call" && value.verdict !== void 0) {
@@ -42097,12 +42190,19 @@ var TaskMetricsRework = external_exports.object({
    */
   critic_budget_exceeded: external_exports.object({ spec: external_exports.boolean().nullable(), diff: external_exports.boolean().nullable() }).optional(),
   /**
-   * R6 — blockers each critic raised on a re-dispatch against lines its
-   * previous pass already read and the fix did not touch: what the first pass
-   * missed (ADR-0062). Null per critic when no re-dispatch verdict carried the
-   * count. Missing on records rolled up before the field existed.
+   * R6 — blockers each critic raised on a re-dispatch against text its
+   * previous pass already read and the fix did not touch: what the earlier pass
+   * missed (ADR-0062). One verdict per `(critic, pass)`, the first, as T8 pairs
+   * them. Null per critic when no re-dispatch verdict carried the count.
+   * Missing on records rolled up before the field existed.
    */
-  critic_missed: external_exports.object({ spec: NullableInt, diff: NullableInt }).optional()
+  critic_missed: external_exports.object({ spec: NullableInt, diff: NullableInt }).optional(),
+  /**
+   * R6 — blockers each critic found on a re-dispatch in the fix's own lines or
+   * what depends on them: what the fixes introduced (ADR-0062). Counted per
+   * `(critic, pass)` like `critic_missed`, null where nothing was counted.
+   */
+  critic_introduced: external_exports.object({ spec: NullableInt, diff: NullableInt }).optional()
 });
 var TaskMetrics = external_exports.object({
   slug: Slug,

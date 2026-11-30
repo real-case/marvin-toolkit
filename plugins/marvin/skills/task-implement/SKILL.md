@@ -216,7 +216,11 @@ through `/marvin:track-config` (`scope_exempt`).
    it and move on rather than sealing a spec mid-execution.
 4. **Dispatch the critic — once.** If Task-tool is available, dispatch `marvin-tm-diff-critic`
    against the now-green tree, passing the spec path, `git diff`, **and**
-   `git status --porcelain --untracked-files=all`. The status listing is not a nicety: a new file is
+   `git status --porcelain --untracked-files=all`, plus the tree's **snapshot** (ADR-0062), a tree id
+   of the whole working tree with untracked files included, taken through a temporary index so the
+   real one is untouched: `T="$(mktemp -u)"; GIT_INDEX_FILE="$T" git add -A && GIT_INDEX_FILE="$T" git write-tree; rm -f "$T"`. A
+   re-dispatch diffs the previous snapshot against its own, so it sees every changed line whatever
+   the edit list says. The status listing is not a nicety: a new file is
    untracked, so `git diff` cannot show it, and a feature spec is mostly `action: new` rows — one
    measured run passed a diff that held 4 of the 17 contract files and hid every file the feature
    actually consisted of. If Task-tool is unavailable, skip the critic — the gates and oracles still
@@ -238,7 +242,7 @@ file-and-line evidence no longer gates delivery — the PR opens normally and th
 the receipt. One surviving blocker keeps the `BLOCK` and the draft PR. When the verdict is terminal,
 record it: `metrics` tool, `kind: "critic-verdict"`, the same `critic` and `pass` as the dispatch,
 the `verdict`, and the `blockers` and `warnings` counts from the critic's block or report (ADR-0043),
-plus `missed` from the block on a re-dispatch (ADR-0062).
+plus `missed` and `introduced` from the block on a re-dispatch (ADR-0062).
 
 - `BLOCK` — attempt fixes under the **Fix-cycle protocol** below; this is the critic loop and its
   budget is counted separately from the verify-gate loop's. If still blocked at the limit, this
@@ -280,7 +284,8 @@ the block's `subject`. Then:
   single re-dispatch resolves; a critic that emitted no block gets no receipt and the PR line
   renders exactly as it does today.
 - **The receipt is evidence, not a gate.** It is written after the delivery decision is reached and
-  nothing reads it back to change one.
+  nothing reads it back to change one. The critic's own next pass reads it as context (ADR-0062),
+  and forms its own verdict.
 
 ### Step 7F: Deliver
 
@@ -405,8 +410,8 @@ round-trip.
 
 **Rounds 1–2 — retry the same path.** Read the failure, fix it, re-run only the thing that failed:
 the failed gate with `only: ["<gate>"]`, the critic against the new diff, the regression test on its
-own. A critic re-dispatch carries, beside the spec, diff and status listing, **its previous report
-verbatim** and **the edits**, one line each, naming the finding it answers and the `file:line` it
+own. A critic re-dispatch carries, beside the spec, diff, status listing and a fresh snapshot, **its
+previous report verbatim** and **the edits**, one line each, naming the finding it answers and the `file:line` it
 changed (ADR-0062). Read the previous report before the receipt that replaces it is written. Given
 both, the critic checks its findings off a ledger and reviews what the fix touched. Without them it
 re-reviews the whole diff from a fresh context and returns a different sample of its defects. Carry the feedback **verbatim** into the fix — the gate's output, the critic's blocker text,

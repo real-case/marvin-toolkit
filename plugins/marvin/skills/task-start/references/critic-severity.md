@@ -27,14 +27,28 @@ Tag every blocker with its class in the category brackets, for example
 
 ## Severity is sticky across passes
 
-On a re-dispatch you receive the previous report (see your agent body, **Re-dispatch**). Two
-rules hold for any finding about text that the fix did not touch:
+On a critic-loop re-dispatch you receive the previous report (see your agent body,
+**Re-dispatch**). The delta between the two snapshots splits the subject in two: **changed
+ground** is the delta plus everything that depends on it, and **unchanged ground** is the rest.
 
-1. **No promotion.** A finding the previous pass reported as a warning stays a warning. Text
-   that has not changed has the same severity it had before.
-2. **A new blocker on unchanged text needs a class from the table**, and you tag it `[missed]`.
-   It counts toward the report's `missed` total. That total measures what the first pass
-   missed, so do not leave anything out of it, and do not add to it to look thorough.
+On unchanged ground, which the previous pass already read:
 
-The fix's own lines, and the text they touch, are reviewed as fresh ground with no carried
-severity.
+1. **No silent promotion.** A previous warning stays a warning, unless you can name its rubric
+   class. In that case it becomes a blocker tagged `[missed]`, because the earlier pass misjudged
+   it. A blocker the first pass called a warning is still a blocker, and it must not reach the PR
+   because a rule kept it quiet.
+2. **A new blocker needs a class and the `[missed]` tag.** Anything that fits no class is a
+   warning.
+3. **No demotion.** A previous blocker is resolved through the Ledger (`fixed`), never by being
+   restated as a warning.
+
+On changed ground there is no carried severity, and every finding is judged fresh. A blocker
+there that no earlier pass reported is tagged `[introduced]`, because the fix created it.
+Changed ground includes text with no direct reference to the change when it shares something
+with it: the same state, config key, environment variable, file or data format, schema,
+protocol or contract id.
+
+`missed` and `introduced` count the two tags, and together they measure the late blockers. A
+high `missed` means the earlier pass under-searched, and a high `introduced` means the fixes are
+breaking things. Do not leave a blocker out of either count, and do not add to them to look
+thorough.

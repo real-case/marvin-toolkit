@@ -37,39 +37,59 @@ behind and why the next pass finds different ones:
 
 ## Decision
 
-**1. A re-dispatch carries a ledger and reviews the changes.** At every critic-loop re-dispatch
-(`task-start` 8F/8B, `task-implement` 6F/9B, `marvin-tm-executor` §4), the caller passes the
-previous report verbatim, read from its receipt, and lists its edits, each with the finding it
-answers and the lines it changed. The critic:
+**1. A re-dispatch carries a ledger and reviews the changes.** Every dispatch passes a
+`snapshot`, the git object id of what is judged: for the spec critic the spec's blob
+(`git hash-object -w`), and for the diff critic a tree of the whole working tree, untracked files
+included, written through a temporary index so the real index is untouched. At every critic-loop
+re-dispatch (`task-start` 8F/8B, `task-implement` 6F/9B, `marvin-tm-executor` §4), the caller
+also passes the previous report verbatim, read from its receipt, and lists its edits. The
+critic:
 
+- takes the delta from `git diff <previous snapshot> <snapshot>`, and treats the edit list only
+  as a hint, so a change the list leaves out is still reviewed as changed;
 - marks each previous finding `fixed`, `still-open` or `regressed`;
-- runs the full checklist over the changed lines and whatever refers to them, which is where
-  fix-introduced defects appear;
+- runs the full checklist over the changed ground. That is the delta and everything that depends
+  on it: direct references, and also text that shares state, a config key, an environment
+  variable, a data format, a schema, a protocol or a contract id with the change;
 - reports new findings on unchanged ground only under the sticky-severity rules in decision 4.
 
-**2. Every report ends with a coverage matrix.** The spec critic writes one row for each of its
-eight categories (3.1–3.8), and the diff critic one row for each of its six (3.1–3.6). Each row
-reads `clean`, `findings (ids)` or `n/a`. The `critic-verdict` block mirrors the matrix in a new
-`coverage` array.
+A `NEEDS_CONTEXT` re-dispatch is not a critic-loop re-dispatch. It repeats pass 1 with the input
+that was missing, under the first-pass rules and budget.
+
+The receipt stays out of every gate. The one reader is the critic's next pass, which reads the
+receipt as context and forms its own verdict.
+
+**2. Every report ends with a coverage matrix, on every pass.** The spec critic writes one row for
+each of its eight categories (3.1–3.8), and the diff critic one row for each of its six (3.1–3.6).
+Each row reads `clean`, `findings (ids)` or `n/a`. On a re-dispatch, `findings` means any current
+finding in the category, and `clean` means the changed ground was checked there and nothing is
+open. The `critic-verdict` block mirrors the matrix in a `coverage` array, and the schema requires
+the `findings` rows to agree with the counters.
 
 **3. The budget limits the writing, not the search.** Both critics collect candidates across
 every category before they classify any. The 400-word target no longer counts Blockers, Ledger,
 Coverage or Further warnings. Warnings past the fifth are listed under **Further warnings**, at
-most ten words each, and are never dropped.
+most ten words each, and are never dropped. A re-dispatch is limited to two new warnings under
+Warnings. Any further ones go under Further warnings, and `warnings` counts all of them.
 
-**4. One severity rubric, and severity is sticky.**
+**4. One severity rubric, and severity is sticky without being frozen.**
 `skills/task-start/references/critic-severity.md` defines the blocker classes for both critics:
 `unprovable`, `incomplete`, `contradiction`, `wrong-behaviour`, `data-loss` and `security`. Every
-blocker names its class. On a re-dispatch, a previous warning on unchanged text cannot become a
-blocker. A new blocker on unchanged text needs a rubric class and the `[missed]` tag. A diff-critic
-smell is a warning until the critic can name the input and the wrong outcome. At that point it is
-a `wrong-behaviour` blocker, which matches the autopilot verifier's "major".
+blocker names its class. On unchanged ground, a previous warning stays a warning unless the critic
+names its rubric class. It then becomes a `[missed]` blocker, because a misjudged data-loss or
+security finding must not reach the PR. A new blocker there needs a class and the `[missed]` tag,
+and a previous blocker is never demoted, only closed through the ledger. On changed ground every
+finding is judged fresh. A blocker there that no earlier pass reported is tagged `[introduced]`. A
+diff-critic smell is a warning until the critic can name the input and the wrong outcome. At that
+point it is a `wrong-behaviour` blocker, which matches the autopilot verifier's "major".
 
-**5. What the first pass missed is measured.** The `critic-verdict` block gains `pass`,
-`coverage`, and, on a re-dispatch only, `ledger` and `missed`. The schema refuses `ledger` and
-`missed` when `pass` is below 2. The `metrics` tool's `critic-verdict` event gains the same
-optional `missed`, under the same rule. The roll-up reports it as **R6**,
-`rework.critic_missed`, summed per critic. It is null when no re-dispatch recorded a count.
+**5. Late blockers are measured, split by cause.** The `critic-verdict` block gains `pass`,
+`snapshot`, `coverage` and, on a re-dispatch only, `ledger`, `missed` and `introduced`. The schema
+refuses the last three when `pass` is below 2, and refuses `missed + introduced` above the
+blockers. The `metrics` tool's `critic-verdict` event gains `missed` and `introduced` under the
+same rules. The roll-up reports them as **R6**, `rework.critic_missed` and
+`rework.critic_introduced`. Both are summed per critic over one verdict per `(critic, pass)`, the
+first, which is how T8 pairs them, and each is null when no re-dispatch recorded a count.
 
 ## Consequences
 
@@ -81,7 +101,7 @@ optional `missed`, under the same rule. The roll-up reports it as **R6**,
   sections are one short line per item, and it is meant to be paid back by passes that are no
   longer needed. R6 measures whether it is.
 - **R6 separates the two causes.** A high `missed` means the first pass is under-searching. A
-  high `regressed` count in the ledger means the fixes are what break things.
+  high `introduced` means the fixes are what break things.
 - **Every new field is optional.** Receipts and metric records written before this ADR still
   parse, and a critic that omits the new fields still produces a valid receipt.
 - **Not in this change:** parallel specialised critics, self-consistency sampling, and letting

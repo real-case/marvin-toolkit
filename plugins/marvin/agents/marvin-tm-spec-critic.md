@@ -57,11 +57,21 @@ The dispatch also states the spec's size and its budget, `3 KB + 400 B per file 
 criterion`. When it does not, compute both yourself (`wc -c` on the spec, the counts from its
 contract).
 
-**On a re-dispatch** the caller also passes two things: your **previous report verbatim** (its
-receipt under `.marvin/critique/`), and **the edits made since**, each named by the finding it
-answers and the spec lines it changed. Read **Re-dispatch** below before you start. A
-re-dispatch with no previous report is reviewed as a first pass. Say so in one line under
-Warnings, tagged `[question]`.
+**The snapshot.** Every dispatch also passes a `snapshot`: the spec's blob id (`git hash-object -w <spec>`), which names exactly
+what you are judging. Copy it into the block's `snapshot` field.
+
+**On a critic-loop re-dispatch** (pass 2 or later) the caller also passes your **previous report
+verbatim**, read from its receipt under `.marvin/critique/`, and a list of **the edits made
+since**, each naming the finding it answers and the spec section it changed. Read **Re-dispatch** below
+before you start. The authoritative delta is `git diff <previous snapshot> <snapshot>`, from the
+previous report's block; the edit list is only a hint about intent. When the previous report has
+no snapshot, the edit list is all you have: say so in one line under Warnings, tagged
+`[question]`. A critic-loop re-dispatch with no previous report is reviewed as a first pass, and
+says that in the same way.
+
+**A `NEEDS_CONTEXT` re-dispatch is not a critic-loop re-dispatch.** It repeats the same pass with
+the input you named, and there is no previous report. Review in full, under the first-pass rules
+and budget, with no Ledger and no `[question]` about the missing report.
 
 ## Workflow
 
@@ -158,23 +168,38 @@ more text.
 
 ### Re-dispatch: check the ledger, then review the changes
 
-A re-dispatch is not a fresh review of an unchanged spec. Its job is to confirm that the fixes
-landed, and to review what they changed. A full fresh review costs a whole round and finds a
-different sample of the same spec. Work in this order:
+A critic-loop re-dispatch is not a fresh review of an unchanged spec. Its job is to confirm that
+the fixes landed, and to review what they changed. A full fresh review costs a whole round and
+finds a different sample of the same spec. Work in this order:
 
-1. **Ledger.** Mark each finding of the previous report as `fixed`, `still-open` or
-   `regressed`, where `regressed` means the fix made it worse or moved it, one line each.
-   A `still-open` blocker stays a blocker.
-2. **The changes, in full.** Run the whole checklist over the lines the edits changed and over
-   whatever refers to them: a criterion id that was renamed, a `files` row that gained or lost
-   a `satisfies`, a back-reference anywhere in the contract to something that moved. Fixes
-   introduce defects. In one measured run, half the blockers of rounds 2 and 3 came from the
-   previous round's fix. This step is where those defects are caught.
-3. **Unchanged ground.** The previous report's Coverage rows show what was already checked.
-   Report a new finding there only under the rubric's sticky-severity rules: no promotion of a
-   previous warning, and a new blocker only with a rubric class and the `[missed]` tag.
+1. **The delta.** Run `git diff <previous snapshot> <snapshot>`. Every line it shows is changed,
+   whether or not the edit list names it.
+2. **Ledger.** Mark each finding of the previous report as `fixed`, `still-open` or `regressed`,
+   where `regressed` means the fix made it worse or moved it, one line each. A `still-open`
+   finding keeps its severity unless the rubric's rule 1 raises it. A `regressed` finding sits on
+   changed ground and is judged again by the rubric.
+3. **The changed ground, in full.** Run the whole checklist over the delta and over everything
+   that depends on it. That means direct references (a caller, a renamed id, a back-reference to
+   something that moved), and also text with no direct link that shares something with the
+   change: the same state, config key, environment variable, file or data format, schema,
+   protocol or contract id. A fix for one blocker is the most likely place for the next one. A
+   blocker found here that no earlier pass reported is tagged `[introduced]`.
+4. **Unchanged ground.** The previous report's Coverage rows show what was already checked.
+   Report a new finding there only under the rubric's sticky-severity rules.
 
-Number findings as before (`B1`, `W1`). Fill the `ledger` and `missed` fields of the block.
+**The coverage matrix is required on every pass, this one included.** On a re-dispatch, a row is
+`findings` when its category has any current blocker or warning, whether new, still open or
+regressed. It is `clean` when you checked the changed ground for that category, found nothing,
+and nothing in it is still open. A category the delta does not reach keeps the previous pass's
+result for unchanged ground, which you do not re-read. `n/a` is unchanged.
+
+**Counting.** `blockers` counts every current blocker: new, `[missed]`, `[introduced]`, still open
+and regressed. `warnings` counts every current warning, including those listed under Further
+warnings and those still open in the Ledger. `missed` counts the `[missed]` blockers, and
+`introduced` the `[introduced]` ones.
+
+Number findings as before (`B1`, `W1`). Fill the `ledger`, `missed` and `introduced` fields of the
+block.
 
 ### 4. Emit structured report
 
@@ -242,6 +267,7 @@ budget is part of this contract, not a style note.
   "compliance": { "verdict": "PASS", "blockers": 0, "warnings": 0 },
   "quality": { "verdict": "PASS WITH WARNINGS", "blockers": 0, "warnings": 3 },
   "pass": 1,
+  "snapshot": "4b825dc642cb6eb9a060e54bf8d69288fbee4904",
   "coverage": [
     { "category": "goal-scope", "result": "clean" },
     { "category": "criteria", "result": "findings" },
@@ -278,9 +304,10 @@ four call sites read it, and a caller that has only your prose has nothing else 
 
 **The `critic-verdict` block.** Emit it as the last thing in the report, filled with this run's own
 values — the example above is a real, schema-valid instance and a test parses it, so keep it one.
-`pass` is the dispatch number and `coverage` mirrors the Coverage section row for row. On a
-re-dispatch, add `"ledger": {"fixed": n, "still_open": n, "regressed": n}` and `"missed": n`, the
-count of `[missed]` blockers. The schema refuses both on pass 1. It carries no roll-up field on purpose: a caller that has the block
+`pass` is the dispatch number, `snapshot` is the one the dispatch named, and `coverage` mirrors the Coverage section row for row. On a
+re-dispatch, add `"ledger": {"fixed": n, "still_open": n, "regressed": n}`, `"missed": n` and
+`"introduced": n`. The schema refuses those three on pass 1, refuses `missed + introduced` above
+the blockers, and refuses a matrix whose `findings` rows disagree with the counters. It carries no roll-up field on purpose: a caller that has the block
 computes the roll-up from the two axes, and a caller that has only the prose reads the
 `**Verdict:**` line, so the two can never disagree. `subject` is the **spec slug**, always — the
 task being critiqued, not the artifact you looked at, which `critic` already says. The block
@@ -324,10 +351,11 @@ the next round, and that round costs far more than the words saved.
   Coverage and the ` ```json critic-verdict ` block. The excluded sections are short by
   construction and must never be cut to meet the target.
 
-**On a re-dispatch** — the caller says so, passes the previous report and lists the edits — the
-caps tighten: the Ledger, the blockers, at most 2 new warnings, and no confirmations. The author
-has already read the first report. Repeating its agreed parts is the most expensive thing you
-can do, and the Ledger replaces them.
+**On a critic-loop re-dispatch** the caps tighten: the Ledger, the blockers, the Coverage matrix, at most 2 **new**
+warnings under Warnings, and no confirmations. Further new warnings go under Further warnings
+as usual, never dropped. A still-open warning appears once, in the Ledger, and is not repeated.
+The author has already read the first report. Repeating its agreed parts is the most
+expensive thing you can do, and the Ledger replaces them.
 
 ## Guidelines
 

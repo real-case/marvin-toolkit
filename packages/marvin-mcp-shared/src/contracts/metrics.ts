@@ -100,6 +100,8 @@ const MetricEventShape = z.object({
    * already read and the fix did not touch (ADR-0062).
    */
   missed: z.number().int().nonnegative().optional(),
+  /** critic-verdict on a re-dispatch: blockers the fix itself introduced (ADR-0062). */
+  introduced: z.number().int().nonnegative().optional(),
   // gate-call
   gate: MetricGate.optional(),
   /** The call number for this gate on this task, incremented per re-run. */
@@ -147,11 +149,21 @@ export const MetricEvent = MetricEventShape.superRefine((value, ctx) => {
       });
     }
   }
-  if (value.missed !== undefined && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+  for (const field of ["missed", "introduced"] as const) {
+    if (value[field] !== undefined && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} is recorded on a critic-verdict of a re-dispatch (pass >= 2)`,
+      });
+    }
+  }
+  const late = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (value.blockers !== undefined && late > value.blockers) {
     ctx.addIssue({
       code: z.ZodIssueCode.custom,
       path: ["missed"],
-      message: "missed is recorded on a critic-verdict of a re-dispatch (pass >= 2)",
+      message: `missed + introduced (${late}) cannot exceed blockers (${value.blockers})`,
     });
   }
   if (value.kind === "gate-call" && value.verdict !== undefined) {
@@ -336,12 +348,19 @@ export const TaskMetricsRework = z.object({
     .object({ spec: z.boolean().nullable(), diff: z.boolean().nullable() })
     .optional(),
   /**
-   * R6 — blockers each critic raised on a re-dispatch against lines its
-   * previous pass already read and the fix did not touch: what the first pass
-   * missed (ADR-0062). Null per critic when no re-dispatch verdict carried the
-   * count. Missing on records rolled up before the field existed.
+   * R6 — blockers each critic raised on a re-dispatch against text its
+   * previous pass already read and the fix did not touch: what the earlier pass
+   * missed (ADR-0062). One verdict per `(critic, pass)`, the first, as T8 pairs
+   * them. Null per critic when no re-dispatch verdict carried the count.
+   * Missing on records rolled up before the field existed.
    */
   critic_missed: z.object({ spec: NullableInt, diff: NullableInt }).optional(),
+  /**
+   * R6 — blockers each critic found on a re-dispatch in the fix's own lines or
+   * what depends on them: what the fixes introduced (ADR-0062). Counted per
+   * `(critic, pass)` like `critic_missed`, null where nothing was counted.
+   */
+  critic_introduced: z.object({ spec: NullableInt, diff: NullableInt }).optional(),
 });
 export type TaskMetricsRework = z.infer<typeof TaskMetricsRework>;
 

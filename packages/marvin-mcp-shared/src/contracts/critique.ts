@@ -124,7 +124,10 @@ export type CritiqueLedger = z.infer<typeof CritiqueLedger>;
  *
  * The refinement makes the receipt fail-closed in one direction: if either axis
  * is `UNABLE`, `inability` is REQUIRED. A receipt cannot claim the semantic gate
- * did not run while declining to say why.
+ * did not run while declining to say why. It also holds the ADR-0062 fields to
+ * their counters: the re-dispatch fields need `pass >= 2`, `missed + introduced`
+ * cannot exceed the blockers, and the coverage matrix reports `findings` exactly
+ * when the axes count a blocker or a warning.
  */
 export const Critique = z
   .object({
@@ -145,10 +148,26 @@ export const Critique = z
     /** Re-dispatch only: the previous pass's findings, as this pass judged them. */
     ledger: CritiqueLedger.optional(),
     /**
-     * Re-dispatch only: blockers this pass raised on lines the previous pass
-     * already read and the fix did not touch — what the first pass missed.
+     * The git object id of what this pass judged: for the diff critic a tree of
+     * the whole working tree, untracked files included; for the spec critic the
+     * spec's blob. A re-dispatch diffs the previous receipt's snapshot against
+     * its own to find the delta, rather than trusting the caller's edit list.
+     */
+    snapshot: z
+      .string()
+      .regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/, "snapshot must be a git object id")
+      .optional(),
+    /**
+     * Re-dispatch only: blockers this pass raised on text the previous pass
+     * already read and the fix did not touch — what the earlier pass missed,
+     * including a previous warning raised to a blocker.
      */
     missed: z.number().int().nonnegative().optional(),
+    /**
+     * Re-dispatch only: blockers in the fix's own lines, or in text that depends
+     * on them, that no earlier pass reported — what the fix introduced.
+     */
+    introduced: z.number().int().nonnegative().optional(),
   })
   .superRefine((value, ctx) => {
     const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
@@ -159,12 +178,34 @@ export const Critique = z
         message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)",
       });
     }
-    for (const field of ["ledger", "missed"] as const) {
+    for (const field of ["ledger", "missed", "introduced"] as const) {
       if (value[field] !== undefined && (value.pass ?? 1) < 2) {
         ctx.addIssue({
           code: z.ZodIssueCode.custom,
           path: [field],
           message: `${field} describes a re-dispatch and requires pass >= 2`,
+        });
+      }
+    }
+    const blockers = value.compliance.blockers + value.quality.blockers;
+    const late = (value.missed ?? 0) + (value.introduced ?? 0);
+    if (late > blockers) {
+      ctx.addIssue({
+        code: z.ZodIssueCode.custom,
+        path: ["missed"],
+        message: `missed + introduced (${late}) cannot exceed the blockers the axes count (${blockers})`,
+      });
+    }
+    if (value.coverage) {
+      const reported = blockers + value.compliance.warnings + value.quality.warnings > 0;
+      const rowed = value.coverage.some((row) => row.result === "findings");
+      if (reported !== rowed) {
+        ctx.addIssue({
+          code: z.ZodIssueCode.custom,
+          path: ["coverage"],
+          message: reported
+            ? "the axes count findings but no coverage row is `findings`"
+            : "a coverage row is `findings` but the axes count no blocker or warning",
         });
       }
     }

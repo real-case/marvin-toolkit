@@ -158,7 +158,15 @@ const MetricsInput = z.object({
     .nonnegative()
     .optional()
     .describe(
-      "record (critic-verdict, pass >= 2 only): blockers raised on lines the previous pass already read and the fix did not touch — the critic's `missed` count.",
+      "record (critic-verdict, pass >= 2 only): blockers raised on text the previous pass already read and the fix did not touch — the critic's `missed` count.",
+    ),
+  introduced: z
+    .number()
+    .int()
+    .nonnegative()
+    .optional()
+    .describe(
+      "record (critic-verdict, pass >= 2 only): blockers in the fix's own lines or what depends on them — the critic's `introduced` count.",
     ),
   gate: z
     .enum(METRIC_GATES)
@@ -246,6 +254,7 @@ const EVENT_FIELDS = [
   "blockers",
   "warnings",
   "missed",
+  "introduced",
   "gate",
   "call",
 ] as const;
@@ -627,7 +636,7 @@ function renderDigest(
     `- R3 fix rounds: ${r.fix_rounds ? `verify-gate ${r.fix_rounds.verify_gate} · critic ${r.fix_rounds.critic} · red-green ${r.fix_rounds.red_green}` : "—"}`,
     `- R4 runs before first green: ${r.runs_before_green ?? "—"}`,
     `- R5 critic budget exceeded: spec ${yesNo(r.critic_budget_exceeded?.spec)} · diff ${yesNo(r.critic_budget_exceeded?.diff)}`,
-    `- R6 missed by an earlier pass: spec ${r.critic_missed?.spec ?? "—"} · diff ${r.critic_missed?.diff ?? "—"}`,
+    `- R6 late blockers (missed / introduced by a fix): spec ${r.critic_missed?.spec ?? "—"} / ${r.critic_introduced?.spec ?? "—"} · diff ${r.critic_missed?.diff ?? "—"} / ${r.critic_introduced?.diff ?? "—"}`,
   ];
   if (b.notes.length) lines.push("", "## Notes", ...b.notes.map((n) => `- ${n}`));
   return lines.join("\n");
