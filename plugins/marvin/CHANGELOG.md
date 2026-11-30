@@ -8,6 +8,12 @@ follows semver independently of the surrounding marketplace.
 
 ## [0.41.0] — 2026-11-30
 
+### Upgrade note
+
+- **Breaking for Node.js 20 users: the plugin now needs Node.js 22 or newer.** Node 20 reached
+  end of life on 2026-04-30 and is no longer supported or tested. Check `node --version` before
+  updating; on Node 20 the bundled MCP server is not guaranteed to start. Node 24 is recommended.
+
 ### Changed
 
 - **Node.js 24 is the primary target, and the runtime floor is now Node.js 22.** Node 20 reached
