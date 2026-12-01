@@ -21,7 +21,7 @@
     },
     {
       "id": "pos-3",
-      "text": "we're adding a webhook receiver in src/webhooks/ — what can go wrong from a security standpoint? map the trust boundaries",
+      "text": "we're adding a webhook receiver in src/webhooks/ \u2014 what can go wrong from a security standpoint? map the trust boundaries",
       "should_trigger": true,
       "split": "train",
       "kind": "positive",
@@ -53,7 +53,7 @@
     },
     {
       "id": "pos-7",
-      "text": "we're integrating a third-party billing API — walk the data flows and identify elevation-of-privilege and info-disclosure risks",
+      "text": "we're integrating a third-party billing API \u2014 walk the data flows and identify elevation-of-privilege and info-disclosure risks",
       "should_trigger": true,
       "split": "validation",
       "kind": "positive",
@@ -75,7 +75,30 @@
       "kind": "positive",
       "mock_rate": 1
     },
-
+    {
+      "id": "pos-10",
+      "text": "check our Claude Code setup for the lethal trifecta \u2014 .mcp.json, .claude/settings.json and the subagents",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-11",
+      "text": "can any of our agents be prompt-injected into leaking secrets? one of them reads web docs and has a GitHub token",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-12",
+      "text": "does any agent session here combine private data access, untrusted content and a way to send data out?",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
     {
       "id": "neg-1",
       "text": "run a full OWASP Top 10 security scan of the whole codebase before prod",
@@ -83,7 +106,7 @@
       "split": "train",
       "kind": "negative",
       "mock_rate": 0,
-      "note": "comprehensive codebase audit → sec-scan, not a STRIDE model"
+      "note": "comprehensive codebase audit \u2192 sec-scan, not a STRIDE model"
     },
     {
       "id": "neg-2",
@@ -92,7 +115,7 @@
       "split": "train",
       "kind": "negative",
       "mock_rate": 0,
-      "note": "PTES/OWASP testing checklist → sec-pentest"
+      "note": "PTES/OWASP testing checklist \u2192 sec-pentest"
     },
     {
       "id": "neg-3",
@@ -101,7 +124,7 @@
       "split": "train",
       "kind": "negative",
       "mock_rate": 0,
-      "note": "IaC review → sec-iac"
+      "note": "IaC review \u2192 sec-iac"
     },
     {
       "id": "neg-4",
@@ -110,7 +133,7 @@
       "split": "train",
       "kind": "negative",
       "mock_rate": 0,
-      "note": "ASVS control-by-control report → sec-compliance"
+      "note": "ASVS control-by-control report \u2192 sec-compliance"
     },
     {
       "id": "neg-5",
@@ -119,7 +142,7 @@
       "split": "train",
       "kind": "negative",
       "mock_rate": 0,
-      "note": "dependency CVE audit → sec-deps"
+      "note": "dependency CVE audit \u2192 sec-deps"
     },
     {
       "id": "neg-6",
@@ -128,7 +151,7 @@
       "split": "validation",
       "kind": "negative",
       "mock_rate": 0,
-      "note": "secret detection → sec-secrets"
+      "note": "secret detection \u2192 sec-secrets"
     },
     {
       "id": "neg-7",
@@ -137,7 +160,7 @@
       "split": "validation",
       "kind": "negative",
       "mock_rate": 0,
-      "note": "CI/CD pipeline audit → sec-ci"
+      "note": "CI/CD pipeline audit \u2192 sec-ci"
     },
     {
       "id": "neg-8",
@@ -146,7 +169,7 @@
       "split": "validation",
       "kind": "negative",
       "mock_rate": 0,
-      "note": "diff-scoped pre-commit check → sec-gate"
+      "note": "diff-scoped pre-commit check \u2192 sec-gate"
     },
     {
       "id": "neg-9",
@@ -155,18 +178,26 @@
       "split": "validation",
       "kind": "negative",
       "mock_rate": 0,
-      "note": "understand existing code, not model new threats → explain"
+      "note": "understand existing code, not model new threats \u2192 explain"
     },
-
+    {
+      "id": "neg-10",
+      "text": "scan .mcp.json and .claude/settings.json for hardcoded API keys",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "mock_rate": 0,
+      "note": "credential detection in agent config \u2192 sec-secrets, not a trifecta model"
+    },
     {
       "id": "cmp-win-1",
-      "text": "before the design review of the new realtime sync feature, do a STRIDE threat model — I don't want a full codebase scan yet, just the attack surface and trust boundaries",
+      "text": "before the design review of the new realtime sync feature, do a STRIDE threat model \u2014 I don't want a full codebase scan yet, just the attack surface and trust boundaries",
       "should_trigger": true,
       "split": "train",
       "kind": "competition",
       "winner": "sec-threat-model",
       "mock_rate": 1,
-      "note": "shares 'security'/'scan' vocab but explicitly wants a design-time STRIDE model, not the full audit → must beat sec-scan"
+      "note": "shares 'security'/'scan' vocab but explicitly wants a design-time STRIDE model, not the full audit \u2192 must beat sec-scan"
     },
     {
       "id": "cmp-win-2",
@@ -176,7 +207,7 @@
       "kind": "competition",
       "winner": "sec-threat-model",
       "mock_rate": 1,
-      "note": "mentions pentest but the ask is to model threats/assets first → must beat sec-pentest"
+      "note": "mentions pentest but the ask is to model threats/assets first \u2192 must beat sec-pentest"
     },
     {
       "id": "cmp-lose-1",
@@ -186,7 +217,7 @@
       "kind": "competition",
       "winner": "sec-pentest",
       "mock_rate": 0,
-      "note": "deliverable is a testing checklist for an assessor → must lose to sec-pentest"
+      "note": "deliverable is a testing checklist for an assessor \u2192 must lose to sec-pentest"
     },
     {
       "id": "cmp-lose-2",
@@ -196,7 +227,27 @@
       "kind": "competition",
       "winner": "sec-scan",
       "mock_rate": 0,
-      "note": "full multi-scanner codebase audit → must lose to sec-scan"
+      "note": "full multi-scanner codebase audit \u2192 must lose to sec-scan"
+    },
+    {
+      "id": "cmp-win-3",
+      "text": "our claude-code-action workflow runs on issue comments with the repo token \u2014 model whether an outsider can make it exfiltrate secrets",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "competition",
+      "winner": "sec-threat-model",
+      "mock_rate": 1,
+      "note": "names a GitHub Actions workflow but asks for the agent's trifecta exposure \u2192 must beat sec-ci"
+    },
+    {
+      "id": "cmp-lose-3",
+      "text": "pin the third-party actions in .github/workflows to commit SHAs and tighten the GITHUB_TOKEN permissions",
+      "should_trigger": false,
+      "split": "validation",
+      "kind": "competition",
+      "winner": "sec-ci",
+      "mock_rate": 0,
+      "note": "workflow supply-chain hardening, no agent involved \u2192 must lose to sec-ci"
     }
   ]
 }

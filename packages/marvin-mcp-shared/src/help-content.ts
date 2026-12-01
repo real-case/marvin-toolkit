@@ -200,7 +200,7 @@ export const COMMAND_DETAILS: Record<string, string> = {
   "sec-deps": "Audit dependencies for known vulnerabilities, license risk, and maintenance health.",
   "sec-gate": "Fast security check on staged or recent changes — a lightweight pre-commit gate.",
   "sec-threat-model":
-    "Generate a STRIDE-based threat model for a feature, system, or the whole application.",
+    "Generate a STRIDE-based threat model for a feature, system, or the whole application, and check the agent configuration for the lethal trifecta.",
   "sec-iac":
     "Security review of Infrastructure-as-Code — Terraform, CloudFormation, Kubernetes, Docker, Helm.",
   "sec-ci":

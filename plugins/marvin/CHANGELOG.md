@@ -6,6 +6,25 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.45.0] — 2026-12-01
+
+### Added
+
+- **`/marvin:sec-threat-model` checks the agent configuration for the lethal trifecta.** A new
+  Phase 4 inventories every agent context the repository sets up: MCP servers in `.mcp.json`,
+  `.claude/settings*.json` permissions and sandbox, subagents in `agents/`, hooks, CI jobs that run
+  an agent, and the autopilot's `pipeline.child_sandbox`. It flags any context that holds private
+  data, untrusted content and an outbound channel at once. Severity runs from critical (no human
+  in the loop, such as a CI agent on outsider comments with a token) to info (two legs only), and
+  each finding names the leg to remove and the exact change. A subagent without `tools:` is
+  treated as inheriting its parent's legs. The model gets a **Lethal-Trifecta Check** table, and
+  the `audit-report` block gets one `Lethal trifecta` finding per scored context. For the autopilot,
+  the check reports the engine's own unsandboxed bootstrap, gate, seal and red runs
+  ([ADR-0061](../../docs/adr/0061-autopilot-children-os-sandbox.md), residual risk) as medium while
+  repository content is untrusted. The old Phases 4 and 5 are now 5 and 6.
+- **Trigger dataset:** three positives, one near-miss negative against `sec-secrets`, and a
+  competition pair against `sec-ci` for the trifecta wording.
+
 ## [0.44.0] — 2026-11-30
 
 ### Changed
