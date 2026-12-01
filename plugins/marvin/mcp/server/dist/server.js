@@ -29158,7 +29158,7 @@ var PROMPTS = [
   },
   {
     name: "sec-threat-model",
-    description: "STRIDE-based threat models for a feature, service, or full application \u2014 data flows, trust boundaries, threats per category, mitigations, residual risk.",
+    description: "STRIDE-based threat models for a feature, service, or full application \u2014 data flows, trust boundaries, threats per category, mitigations, residual risk, plus a lethal-trifecta check of the agent configuration.",
     skill: "sec-threat-model"
   },
   {
@@ -33780,7 +33780,7 @@ var COMMAND_DETAILS = {
   "sec-secrets": "Deep scan for leaked secrets, credentials, and API keys across code, config, and git history.",
   "sec-deps": "Audit dependencies for known vulnerabilities, license risk, and maintenance health.",
   "sec-gate": "Fast security check on staged or recent changes \u2014 a lightweight pre-commit gate.",
-  "sec-threat-model": "Generate a STRIDE-based threat model for a feature, system, or the whole application.",
+  "sec-threat-model": "Generate a STRIDE-based threat model for a feature, system, or the whole application, and check the agent configuration for the lethal trifecta.",
   "sec-iac": "Security review of Infrastructure-as-Code \u2014 Terraform, CloudFormation, Kubernetes, Docker, Helm.",
   "sec-ci": "Audit CI/CD pipelines for supply-chain risks, secret exposure, and excessive permissions.",
   "sec-fix": "Generate and verify a minimal, tested patch for a security finding, with a regression test.",
@@ -44631,7 +44631,7 @@ function huntStatus(env2) {
 }
 
 // src/server.ts
-var VERSION = "0.44.0";
+var VERSION = "0.45.0";
 var env = loadEnv();
 var packRoot = packRootFromMeta(import.meta.url);
 await runPackServer({

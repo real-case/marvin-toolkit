@@ -12,7 +12,7 @@ Generate a threat model with data flow analysis, STRIDE evaluation, and prioriti
 
 ## Instructions
 
-**Read `skills/sec-threat-model/SKILL.md`** and follow its full workflow (Phases 1–5).
+**Read `skills/sec-threat-model/SKILL.md`** and follow its full workflow (Phases 1–6, including the Phase 4 lethal-trifecta check of the agent configuration).
 
 Pass `$ARGUMENTS` to scope the analysis if provided.
 

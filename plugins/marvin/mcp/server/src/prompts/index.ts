@@ -300,7 +300,7 @@ export const PROMPTS: PromptDef[] = [
   {
     name: "sec-threat-model",
     description:
-      "STRIDE-based threat models for a feature, service, or full application — data flows, trust boundaries, threats per category, mitigations, residual risk.",
+      "STRIDE-based threat models for a feature, service, or full application — data flows, trust boundaries, threats per category, mitigations, residual risk, plus a lethal-trifecta check of the agent configuration.",
     skill: "sec-threat-model",
   },
   {
