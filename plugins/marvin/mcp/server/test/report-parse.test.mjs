@@ -606,6 +606,86 @@ test("a receipt claiming UNABLE without an inability is invalid", () => {
   assert.equal(lib.parseCritiqueBlock(receipt(critiqueBlock({ subject: "" }))).kind, "invalid");
 });
 
+const critiqueContract = await importTs(
+  "../../../../packages/marvin-mcp-shared/src/contracts/critique.ts",
+);
+
+/** ADR-0062 fixtures: [label, block override, expected kind]. */
+const COVERAGE = [
+  { category: "coverage", result: "clean" },
+  { category: "correctness", result: "findings" },
+  { category: "bugfix", result: "n/a" },
+];
+const LEDGER = { fixed: 2, still_open: 1, regressed: 0 };
+const BLOCKING = { compliance: AXIS("BLOCK", 2, 0) };
+const SNAPSHOT = "4b825dc642cb6eb9a060e54bf8d69288fbee4904";
+const ADR_0062_FIXTURES = [
+  ["a receipt written before ADR-0062", {}, "ok"],
+  [
+    "a first pass with its matrix and snapshot",
+    { pass: 1, snapshot: SNAPSHOT, coverage: COVERAGE },
+    "ok",
+  ],
+  [
+    "a re-dispatch with its ledger and late blockers",
+    { ...BLOCKING, pass: 2, coverage: COVERAGE, ledger: LEDGER, missed: 1, introduced: 1 },
+    "ok",
+  ],
+  ["a sha-256 snapshot", { snapshot: "a".repeat(64) }, "ok"],
+  ["a ledger on pass 1", { pass: 1, ledger: LEDGER }, "invalid"],
+  ["missed with no pass", { ...BLOCKING, missed: 0 }, "invalid"],
+  ["introduced on pass 1", { ...BLOCKING, pass: 1, introduced: 1 }, "invalid"],
+  [
+    "late blockers above the blockers",
+    { ...BLOCKING, pass: 2, missed: 2, introduced: 1 },
+    "invalid",
+  ],
+  ["an empty matrix", { coverage: [] }, "invalid"],
+  ["a result outside the three", { coverage: [{ category: "scope", result: "ok" }] }, "invalid"],
+  [
+    "warnings counted with no findings row",
+    { coverage: [{ category: "scope", result: "clean" }] },
+    "invalid",
+  ],
+  [
+    "a findings row with nothing counted",
+    { quality: AXIS("PASS"), coverage: [{ category: "scope", result: "findings" }] },
+    "invalid",
+  ],
+  ["a snapshot that is not an object id", { snapshot: "HEAD" }, "invalid"],
+];
+
+test("a receipt's ADR-0062 fields are optional, re-dispatch-only where they say so, and held to the counters", () => {
+  for (const [label, over, kind] of ADR_0062_FIXTURES) {
+    const parsed = lib.parseCritiqueBlock(receipt(critiqueBlock(over)));
+    assert.equal(parsed.kind, kind, `${label}: ${parsed.reason ?? ""}`);
+  }
+  const second = lib.parseCritiqueBlock(
+    receipt(critiqueBlock({ ...BLOCKING, pass: 2, ledger: LEDGER, missed: 1, introduced: 1 })),
+  );
+  assert.deepEqual(second.critique.ledger, LEDGER);
+  assert.equal(second.critique.introduced, 1);
+});
+
+test("the reports.ts mirror agrees with contracts/critique.ts on every receipt fixture", () => {
+  for (const [label, over] of ADR_0062_FIXTURES) {
+    const block = JSON.parse(critiqueBlock(over));
+    assert.equal(
+      lib.CritiqueSchema.safeParse(block).success,
+      critiqueContract.Critique.safeParse(block).success,
+      `mirror and contract disagree on: ${label}`,
+    );
+  }
+  for (const verdict of ["PASS", "BLOCK", "UNABLE", "NEEDS_CONTEXT"]) {
+    const block = JSON.parse(critiqueBlock({ compliance: AXIS(verdict) }));
+    assert.equal(
+      lib.CritiqueSchema.safeParse(block).success,
+      critiqueContract.Critique.safeParse(block).success,
+      `mirror and contract disagree on compliance ${verdict}`,
+    );
+  }
+});
+
 test("rollUp is total over the sixteen axis pairs and BLOCK outranks UNABLE", () => {
   const VERDICTS = ["PASS", "PASS WITH WARNINGS", "BLOCK", "UNABLE"];
   const expected = {

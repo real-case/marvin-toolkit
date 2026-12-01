@@ -6,6 +6,34 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.44.0] — 2026-11-30
+
+### Changed
+
+- **The spec and diff critics converge instead of re-sampling**
+  ([ADR-0062](../../docs/adr/0062-critics-converge.md)). A critic-loop re-dispatch now receives
+  the critic's previous report and the list of edits. The critic checks its earlier findings off
+  a ledger (`fixed`, `still-open`, `regressed`) and reviews what the edits changed, instead of
+  re-reviewing the whole spec or diff from a fresh context. Both critics collect candidates across
+  every checklist category before they write, end with a coverage matrix, and list every warning
+  past the fifth under **Further warnings** instead of dropping it. One severity rubric,
+  `skills/task-start/references/critic-severity.md`, now decides blocker or warning for both
+  critics. Severity is sticky across passes without being frozen. A warning on unchanged text
+  becomes a blocker only with a rubric class and the `[missed]` tag. A new blocker in what a fix
+  changed is tagged `[introduced]`.
+
+### Added
+
+- **`critic-verdict` gains `pass`, `snapshot`, `coverage`, `ledger`, `missed` and `introduced`**,
+  all optional. The last three are accepted only on a re-dispatch (`pass` ≥ 2). `missed +
+  introduced` cannot exceed the blockers, and the coverage matrix must agree with the counters.
+  A re-dispatch takes its delta from `git diff` between the two snapshots, not from the caller's
+  edit list.
+- **`metrics` records `missed` and `introduced` on a re-dispatch's `critic-verdict`**, and the
+  roll-up reports them as **R6** (`rework.critic_missed`, `rework.critic_introduced`). These are
+  the blockers a later pass found late: on ground the earlier pass had already read, or in what a
+  fix changed. They are counted once per `(critic, pass)`.
+
 ## [0.43.0] — 2026-11-30
 
 ### Upgrade note

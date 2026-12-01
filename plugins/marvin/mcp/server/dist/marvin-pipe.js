@@ -19354,6 +19354,8 @@ var MetricEventShape = external_exports.object({
   verdict: external_exports.string().min(1).optional(),
   blockers: external_exports.number().int().nonnegative().optional(),
   warnings: external_exports.number().int().nonnegative().optional(),
+  missed: external_exports.number().int().nonnegative().optional(),
+  introduced: external_exports.number().int().nonnegative().optional(),
   gate: external_exports.enum(METRIC_GATES).optional(),
   call: external_exports.number().int().positive().optional()
 });
@@ -19376,6 +19378,23 @@ var MetricEventSchema = MetricEventShape.superRefine((value, ctx) => {
         message: `a critic-verdict records a terminal verdict: ${TERMINAL_VERDICTS.join(" | ")}`
       });
     }
+  }
+  for (const field of ["missed", "introduced"]) {
+    if (value[field] !== void 0 && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} is recorded on a critic-verdict of a re-dispatch (pass >= 2)`
+      });
+    }
+  }
+  const late2 = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (value.blockers !== void 0 && late2 > value.blockers) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: `missed + introduced (${late2}) cannot exceed blockers (${value.blockers})`
+    });
   }
   if (value.kind === "gate-call" && value.verdict !== void 0) {
     if (!DOR_VERDICTS.includes(value.verdict)) {
@@ -19544,7 +19563,22 @@ external_exports.object({
     blocker: external_exports.string().min(1),
     attempted: external_exports.string().min(1),
     recommendation: external_exports.string().min(1)
-  }).optional()
+  }).optional(),
+  pass: external_exports.number().int().positive().optional(),
+  coverage: external_exports.array(
+    external_exports.object({
+      category: external_exports.string().min(1),
+      result: external_exports.enum(["clean", "findings", "n/a"])
+    })
+  ).min(1).optional(),
+  ledger: external_exports.object({
+    fixed: external_exports.number().int().nonnegative(),
+    still_open: external_exports.number().int().nonnegative(),
+    regressed: external_exports.number().int().nonnegative()
+  }).optional(),
+  snapshot: external_exports.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/, "snapshot must be a git object id").optional(),
+  missed: external_exports.number().int().nonnegative().optional(),
+  introduced: external_exports.number().int().nonnegative().optional()
 }).superRefine((value, ctx) => {
   const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
   if (unable && !value.inability) {
@@ -19553,6 +19587,35 @@ external_exports.object({
       path: ["inability"],
       message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)"
     });
+  }
+  for (const field of ["ledger", "missed", "introduced"]) {
+    if (value[field] !== void 0 && (value.pass ?? 1) < 2) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} describes a re-dispatch and requires pass >= 2`
+      });
+    }
+  }
+  const blockers = value.compliance.blockers + value.quality.blockers;
+  const late2 = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (late2 > blockers) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: `missed + introduced (${late2}) cannot exceed the blockers the axes count (${blockers})`
+    });
+  }
+  if (value.coverage) {
+    const reported = blockers + value.compliance.warnings + value.quality.warnings > 0;
+    const rowed = value.coverage.some((row) => row.result === "findings");
+    if (reported !== rowed) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: ["coverage"],
+        message: reported ? "the axes count findings but no coverage row is `findings`" : "a coverage row is `findings` but the axes count no blocker or warning"
+      });
+    }
   }
 });
 external_exports.object({

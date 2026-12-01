@@ -485,7 +485,7 @@ It also warns, never fails, on size: a spec over the budget (`spec-size`), a cri
 
 ### Step 8F: Critic Review (semantic)
 
-On a shape-valid spec, invoke the `marvin-tm-spec-critic` agent via Task-tool, passing the drafted spec content **and its size budget**: the spec's bytes and `3 KB + 400 B per file + 500 B per criterion` computed for its contract, so the critic can report an over-budget spec. The critic judges what the tool cannot: that the contract's `files` name the *real* integration points, that each `oracle` is *genuine* (not a restatement of the criterion), and that rejected variants are not strawmen.
+On a shape-valid spec, invoke the `marvin-tm-spec-critic` agent via Task-tool, passing the drafted spec content **and its size budget**: the spec's bytes and `3 KB + 400 B per file + 500 B per criterion` computed for its contract, so the critic can report an over-budget spec, **and its snapshot**: `git hash-object -w <specPath>`, run from the repository root before every dispatch (ADR-0062). The `-w` stores the blob, so a later dispatch can diff the two versions without either being committed. The critic judges what the tool cannot: that the contract's `files` name the *real* integration points, that each `oracle` is *genuine* (not a restatement of the criterion), and that rejected variants are not strawmen.
 
 **Before every dispatch — the deterministic sweep.** A dispatch costs minutes; each check below
 costs seconds and each has cost a real critic round. Run all four before the first dispatch and
@@ -504,7 +504,7 @@ again before any re-dispatch:
    blockers of rounds 2 and 3 in that run were created by the fix for round 1 and round 2 — the
    loop fed itself. When you correct one back-reference, transpose the whole graph.
 
-**Record each dispatch and its verdict** (ADR-0043). Immediately before the dispatch, call the `metrics` tool with `action: "record"`, `kind: "critic-dispatch"`, `critic: "marvin-tm-spec-critic"`, `source: "task-start"`, `step: "8F"`, the spec's `slug` and the `pass` number — `1` for the first dispatch, `2` for the second; a `NEEDS_CONTEXT` re-dispatch reuses its pass number. When a terminal verdict arrives, record `kind: "critic-verdict"` with the same `critic` and `pass`, the `verdict`, and the `blockers` and `warnings` counts from the critic's block or report. The pair is what makes the time inside a critic dispatch and the passes before a terminal verdict measurable without a clock in the model; compaction destroys the in-session count, and each call costs one round-trip. **Read the dispatch answer's Budget line before dispatching.** The tool judges the `pass` against the budget below, telling the light tier from the spec's own frontmatter and contract: `final` means say in the prompt that this is the last dispatch, and `exceeded` means do not dispatch at all — go to the user's choice described under the budget. The line survives compaction; the count in your context does not.
+**Record each dispatch and its verdict** (ADR-0043). Immediately before the dispatch, call the `metrics` tool with `action: "record"`, `kind: "critic-dispatch"`, `critic: "marvin-tm-spec-critic"`, `source: "task-start"`, `step: "8F"`, the spec's `slug` and the `pass` number — `1` for the first dispatch, `2` for the second; a `NEEDS_CONTEXT` re-dispatch reuses its pass number. When a terminal verdict arrives, record `kind: "critic-verdict"` with the same `critic` and `pass`, the `verdict`, and the `blockers` and `warnings` counts from the critic's block or report, plus `missed` and `introduced` from the block on a second dispatch (ADR-0062). The pair is what makes the time inside a critic dispatch and the passes before a terminal verdict measurable without a clock in the model; compaction destroys the in-session count, and each call costs one round-trip. **Read the dispatch answer's Budget line before dispatching.** The tool judges the `pass` against the budget below, telling the light tier from the spec's own frontmatter and contract: `final` means say in the prompt that this is the last dispatch, and `exceeded` means do not dispatch at all — go to the user's choice described under the budget. The line survives compaction; the count in your context does not.
 
 - **Verdict `BLOCK`** — present blockers, loop back to the relevant step (usually 2F, 3F, or 5F), then **re-run Step 7F** before returning here. Do not write the spec. This is a **loop with a budget** — see below.
 - **Verdict `PASS WITH WARNINGS`** — show warnings; the user decides whether to revise or proceed. If proceeding, record the override in **Critic Verdict & Overrides**.
@@ -526,8 +526,12 @@ comes from. Counted in dispatches, not in rounds, because that is the unit that 
 
 - **First dispatch → `BLOCK`.** Fix precisely what the blockers name and nothing adjacent, run the
   sweep above, re-run Step 7F, and dispatch **once** more. Say in the prompt that this is the second
-  and final dispatch, and list what you changed: the critic enters with a fresh context, cannot see
-  its first report, and tightens its own output budget on a stated re-dispatch.
+  and final dispatch, and pass two things with the spec (ADR-0062): **the first report verbatim**,
+  read back from its receipt under `.marvin/critique/`, and **the edits**, one line each, naming the
+  finding it answers and the spec lines it changed (`B2 → contract files[3], Chosen Approach ¶2`).
+  The critic enters with a fresh context and cannot recover either one. Given both, it checks the
+  first report's findings off a ledger and reviews what the edits changed, instead of re-reviewing
+  the whole spec and returning a different sample of its defects.
 - **Second dispatch → `BLOCK`.** Stop. Present the surviving blockers to the user together with what
   you changed, and let them choose: revise once more without a critic, or record the survivors as an
   override in **Critic Verdict & Overrides** and proceed. A third dispatch against the same spec is
@@ -552,7 +556,7 @@ Three rules make the receipt trustworthy:
 
 1. **Terminal verdicts only.** A `NEEDS_CONTEXT` gets no receipt until its single re-dispatch resolves; write the receipt for the resolved run.
 2. **A critic that emitted no block gets no receipt**, and the PR line renders exactly as specified above — the receipt adds evidence, it never invents a verdict.
-3. **The receipt is a record, never an input.** It is written after the decision, and nothing reads it back to make one.
+3. **The receipt is a record, never a gate input.** It is written after the decision, and nothing reads it back to make one. The one reader is the critic's own next pass: a second dispatch receives the first receipt as context (ADR-0062), to check its findings off a ledger. That pass forms its own verdict, and the receipt does not change it.
 
 ### Step 9F: Finalize & write
 
@@ -688,7 +692,7 @@ On a shape-valid spec, invoke `marvin-tm-spec-critic` via Task-tool with the dra
 
 If Task-tool is unavailable, write "none — critic skipped" and carry it forward so `/marvin:task-deliver` renders it on the PR's **Spec critic** line. An `UNABLE` verdict is carried the same way.
 
-**Write the receipt** exactly as Step 8F states it: on a terminal verdict, and only where the critic emitted a ` ```json critic-verdict ` block, save the report verbatim plus that block to `.marvin/critique/<NNN>-<slug>.md` with `subject` set to this spec's slug. Route on the block's roll-up where there is one, on the `**Verdict:**` line where there is not. The receipt is a record, never an input to the decision just made.
+**Write the receipt** exactly as Step 8F states it: on a terminal verdict, and only where the critic emitted a ` ```json critic-verdict ` block, save the report verbatim plus that block to `.marvin/critique/<NNN>-<slug>.md` with `subject` set to this spec's slug. Route on the block's roll-up where there is one, on the `**Verdict:**` line where there is not. The receipt is a record, never an input to the decision just made; only the critic's next pass reads it, as context.
 
 ### Step 9B: Finalize & write
 

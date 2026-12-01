@@ -478,6 +478,33 @@ export function rollUpMetrics(input: RollupInputs): TaskMetrics {
     diff: budgetExceeded("marvin-tm-diff-critic"),
   };
 
+  // R6 — blockers a re-dispatch found late, split by cause: on ground the
+  // previous pass already read (`missed`) or in what the fix changed
+  // (`introduced`). One verdict per (critic, pass), the first, exactly as T8
+  // pairs them, so a re-recorded verdict is not counted twice.
+  const firstVerdicts = new Map<string, MetricEvent>();
+  for (const e of events ?? []) {
+    if (e.kind !== "critic-verdict") continue;
+    const k = `${e.critic}#${e.pass}`;
+    if (!firstVerdicts.has(k)) firstVerdicts.set(k, e);
+  }
+  const lateBy = (critic: string, field: "missed" | "introduced"): number | null => {
+    if (!events) return null;
+    const counts = [...firstVerdicts.values()]
+      .filter((e) => e.critic === critic)
+      .map((e) => e[field])
+      .filter((n): n is number => typeof n === "number");
+    return counts.length ? counts.reduce((a, b) => a + b, 0) : null;
+  };
+  const critic_missed = {
+    spec: lateBy("marvin-tm-spec-critic", "missed"),
+    diff: lateBy("marvin-tm-diff-critic", "missed"),
+  };
+  const critic_introduced = {
+    spec: lateBy("marvin-tm-spec-critic", "introduced"),
+    diff: lateBy("marvin-tm-diff-critic", "introduced"),
+  };
+
   const rework: TaskMetricsRework = {
     seals,
     reseals,
@@ -485,6 +512,8 @@ export function rollUpMetrics(input: RollupInputs): TaskMetrics {
     fix_rounds,
     runs_before_green,
     critic_budget_exceeded,
+    critic_missed,
+    critic_introduced,
   };
 
   const sources: MetricsSources = {
