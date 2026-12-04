@@ -133,6 +133,7 @@ corpus ([ADR-0063](./adr/0063-plan-command-family.md)).
 | `/marvin:plan-create` | Plan a feature that needs several specs and PRs: scout the code, ask only what it cannot answer, compare options, have `marvin-plan-challenger` argue against hard-to-reverse decisions, write phases of one-PR tasks, and review the plan with `marvin-plan-critic`. Stops at an approved plan; cards are created only on request, and no work starts. | `marvin plan this feature`, `make an implementation plan`, `break this epic into phases` |
 | `/marvin:plan-status` | Show every plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready. Progress is derived from the board and the spec corpus. | `where does the plan stand`, `which plan tasks are ready` |
 | `/marvin:plan-next` | Start the next ready task of an approved plan: ensure a board card, build a self-contained plan brief (scope, the criteria it owns, the decisions it inherits), hand it to `task-start` or the autopilot, then link the spec and PR back to the plan. | `start the next task from the plan`, `continue the plan` |
+| `/marvin:plan-retro` | Close a finished phase or the whole plan: compare the approved plan with what shipped, record each surprise with the stage that should have caught it, write `process` lessons through the `lessons` tool, and keep changes to marvin's own prompts as proposals in the report under `.marvin/plan/<slug>/retro/`. | `retro the plan`, `close the phase` |
 
 ## Spec-driven task pipeline — `task-*`
 

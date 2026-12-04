@@ -74,6 +74,7 @@ export const COMMAND_BLURBS: Record<string, string> = {
   "plan-create": "Plan a large feature, stop at approval",
   "plan-status": "Where each plan stands",
   "plan-next": "Start the plan's next ready task",
+  "plan-retro": "Close a phase, turn surprises into lessons",
   // task
   "task-start": "Spec out a task (Phase 1)",
   "task-implement": "Implement a ready spec",
@@ -188,6 +189,8 @@ export const COMMAND_DETAILS: Record<string, string> = {
     "Plan a feature that needs several specs and PRs: scout the code, ask what it cannot answer, compare options, challenge hard-to-reverse decisions, write phases of one-PR tasks and review the plan. Stops at an approved plan under .marvin/plan/; starts no work.",
   "plan-status":
     "Show every implementation plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready to start. Derived from the board and the spec corpus, never updated by hand.",
+  "plan-retro":
+    "Close a finished phase or plan: compare the approved plan with what shipped, name the stage that should have caught each surprise, write process lessons that the next plan recalls, and keep changes to marvin itself as proposals in the report.",
   "plan-next":
     "Take the next ready task of an approved plan into the task pipeline: ensure a board card, build a self-contained plan brief with the criteria it owns and the decisions it inherits, hand it to task-start (or the autopilot), then link the spec and PR back.",
   // task
@@ -293,6 +296,7 @@ export const COMMAND_EXAMPLES: Record<string, string> = {
   "plan-create": "/marvin:plan-create export reports to PDF",
   "plan-status": "/marvin:plan-status pdf-export",
   "plan-next": "/marvin:plan-next pdf-export autopilot",
+  "plan-retro": "/marvin:plan-retro pdf-export P1",
   // task
   "task-start": "/marvin:task-start add pagination",
   "task-summary": "/marvin:task-summary add-pagination",
@@ -481,6 +485,11 @@ export const COMMAND_PROMPTS: Record<string, readonly string[]> = {
     "marvin, start the next task from the plan",
     "marvin, continue the plan",
     "marvin, take the next phase of the pdf-export plan",
+  ],
+  "plan-retro": [
+    "marvin, run a retro on the plan",
+    "marvin, close phase 1 of the pdf-export plan",
+    "marvin, what did the plan get wrong",
   ],
   // task
   "task-start": [

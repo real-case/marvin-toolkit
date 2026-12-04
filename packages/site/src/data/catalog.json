@@ -1,11 +1,11 @@
 {
-  "version": "0.48.0",
+  "version": "0.49.0",
   "counts": {
-    "prompts": 67,
+    "prompts": 68,
     "tools": 18,
     "agents": 16,
     "widgets": 10,
-    "version": "0.48.0",
+    "version": "0.49.0",
     "license": "MIT"
   },
   "groups": [
@@ -27,7 +27,7 @@
     {
       "key": "plan",
       "blurb": "Implementation plans for large features — plan, then deliver slice by slice",
-      "count": 3
+      "count": 4
     },
     {
       "key": "task",
@@ -452,6 +452,19 @@
         "marvin, take the next phase of the pdf-export plan"
       ],
       "example": "/marvin:plan-next pdf-export autopilot",
+      "human": false
+    },
+    {
+      "name": "plan-retro",
+      "group": "plan",
+      "blurb": "Close a phase, turn surprises into lessons",
+      "description": "Close a finished phase or plan: compare the approved plan with what shipped, name the stage that should have caught each surprise, write process lessons that the next plan recalls, and keep changes to marvin itself as proposals in the report.",
+      "phrases": [
+        "marvin, run a retro on the plan",
+        "marvin, close phase 1 of the pdf-export plan",
+        "marvin, what did the plan get wrong"
+      ],
+      "example": "/marvin:plan-retro pdf-export P1",
       "human": false
     },
     {

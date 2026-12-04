@@ -6,6 +6,21 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.49.0] — 2026-12-04
+
+### Added
+
+- **`/marvin:plan-retro`** closes a finished phase or a whole plan
+  ([ADR-0063](../../docs/adr/0063-plan-command-family.md)). It compares the approved plan with
+  what shipped (revisions, specs, deferred slices, assumptions, review rounds), names for each
+  surprise the stage that should have caught it, and writes `process` lessons through the
+  `lessons` tool, which `plan-create` and `task-start` recall at intake. It never edits marvin's
+  own files: a change to marvin's prompts goes into the report as a proposal. The report lands
+  under `.marvin/plan/<slug>/retro/`.
+- **A `plans` section in `/marvin:dashboard`**: each plan with its status, version, derived
+  stage, tasks done and ready tasks. The `DashboardState` payload carries it as the optional
+  `plans` field; the widget renders it in a later pass.
+
 ## [0.48.0] — 2026-12-04
 
 ### Added

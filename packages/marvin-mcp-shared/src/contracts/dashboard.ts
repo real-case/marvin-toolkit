@@ -5,6 +5,7 @@ import { LessonsStats } from "./lessons.js";
 import { HelpServer } from "./help.js";
 import { Severity } from "./audit.js";
 import { MetricsSummary } from "./metrics.js";
+import { PlanSlug, PlanStatus } from "./plan.js";
 
 /**
  * Marvin infrastructure dashboard contract (ADR-0024 → ADR-0030) — feeds the
@@ -145,6 +146,24 @@ export const DashboardAudits = z.object({
 });
 export type DashboardAudits = z.infer<typeof DashboardAudits>;
 
+/**
+ * One implementation plan as a dashboard row (ADR-0063). Progress is derived by the `plan` tool
+ * from the board and the spec corpus at render time, never stored.
+ */
+export const DashboardPlan = z.object({
+  slug: PlanSlug,
+  title: z.string().min(1),
+  status: PlanStatus,
+  version: z.string().min(1),
+  /** `draft`, `approved` (nothing started), `in-progress` or `done`. */
+  stage: z.enum(["draft", "approved", "in-progress", "done"]),
+  done: z.number().int().nonnegative(),
+  total: z.number().int().nonnegative(),
+  /** Task ids whose dependencies have all shipped. */
+  ready: z.array(z.string()),
+});
+export type DashboardPlan = z.infer<typeof DashboardPlan>;
+
 export const DashboardState = z.object({
   version: z.string(),
   paths: z.object({
@@ -197,5 +216,10 @@ export const DashboardState = z.object({
    * until a later pass renders it.
    */
   metrics: MetricsSummary.optional(),
+  /**
+   * Implementation plans with their derived stage and progress (ADR-0063). Optional and
+   * additive, like `metrics`: the widget renders it in a later pass.
+   */
+  plans: z.array(DashboardPlan).optional(),
 });
 export type DashboardState = z.infer<typeof DashboardState>;

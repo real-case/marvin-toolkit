@@ -4,7 +4,7 @@ Marvin is a Claude Code plugin that packages the whole development lifecycle as
 **one plugin, one MCP server, and one slash prefix** — `/marvin:`. It covers core
 developer tools, an Architecture Decision Record lifecycle, a spec-driven task
 pipeline, security scanners, a code-health refactoring family, a bug hunter, and a
-lightweight task tracker, and it ships **67 prompts, 18 MCP tools, 16 agents, and 10
+lightweight task tracker, and it ships **68 prompts, 18 MCP tools, 16 agents, and 10
 interactive widgets** across nine command groups.
 
 This page is the conceptual tour of how those pieces fit together and why the project
@@ -73,7 +73,7 @@ entry with a synopsis and the phrases that invoke it from chat.
 | _(bare)_ | Core developer tools | 18 |
 | `adr-*` | ADR lifecycle | 6 |
 | `pr-*` | Pull-request operations | 4 |
-| `plan-*` | Implementation plans for large features | 3 |
+| `plan-*` | Implementation plans for large features | 4 |
 | `task-*` | Spec-driven task pipeline | 7 |
 | `sec-*` | Security scanners | 11 |
 | `refactor-*` | Code-health family (read, plan, apply) | 4 |

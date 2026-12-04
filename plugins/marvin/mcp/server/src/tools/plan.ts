@@ -1,4 +1,3 @@
-import { existsSync, readdirSync } from "node:fs";
 import { z } from "zod";
 import { defineTool, type AnyToolDef, type ToolResult } from "@marvin-toolkit/mcp-shared";
 import {
@@ -6,7 +5,6 @@ import {
   PlanSlug,
   PlanTaskLinks,
   type PlanState,
-  type PlanTask,
 } from "@marvin-toolkit/mcp-shared/contracts";
 import type { ServerEnv } from "../lib/env.js";
 import { keyList, strictInput } from "../lib/strict-input.js";
@@ -18,13 +16,11 @@ import {
   renderProgress,
   significantChanges,
   validatePlan,
-  type LinkFacts,
   type PlanIssue,
-  type PlanProgress,
 } from "../lib/plan-graph.js";
+import { factsReader, inArchive, planSummary } from "../lib/plan-progress.js";
 import { loadConfig } from "../storage/config.js";
-import { resolveSpecDir, readSpecCorpus } from "../storage/spec.js";
-import { archiveDir, readAllTasks } from "../storage/tasks.js";
+import { readAllTasks } from "../storage/tasks.js";
 import {
   PlanStateError,
   listPlans,
@@ -360,38 +356,6 @@ function planLink(env: ServerEnv, input: Input): ToolResult {
   });
 }
 
-function inArchive(tasksDir: string, card: string): boolean {
-  const dir = archiveDir(tasksDir);
-  return (
-    existsSync(dir) && readdirSync(dir).some((f) => f.startsWith(`${card}-`) && f.endsWith(".md"))
-  );
-}
-
-/** Board and corpus facts for every task, read once per call. */
-function factsReader(env: ServerEnv): (task: PlanTask) => LinkFacts {
-  const { config } = loadConfig(env.configPath, env.projectDir);
-  const roleOf = new Map(config.statuses.map((s) => [s.key, s.role]));
-  const cards = new Map(
-    readAllTasks(env.tasksDir, config).tasks.map((t) => [
-      t.frontmatter.id,
-      roleOf.get(t.frontmatter.status) ?? null,
-    ]),
-  );
-  const specs = new Map(
-    readSpecCorpus(resolveSpecDir(env.projectDir, config.spec)).records.map((r) => [
-      r.slug,
-      r.status,
-    ]),
-  );
-  return (task) => {
-    const card = task.links.card;
-    let cardRole: string | null = null;
-    if (card) cardRole = cards.get(card) ?? (inArchive(env.tasksDir, card) ? "done" : null);
-    const specStatus = task.links.spec ? (specs.get(task.links.spec) ?? null) : null;
-    return { cardRole, specStatus };
-  };
-}
-
 function planStatus(env: ServerEnv, input: Input): ToolResult {
   const facts = factsReader(env);
   if (input.slug) {
@@ -415,22 +379,9 @@ function planStatus(env: ServerEnv, input: Input): ToolResult {
     ...unreadable.map((u) => `\nUnreadable: ${u.slug}: ${u.reason}`),
   ];
   return reply(lines.join("\n"), {
-    plans: rows.map((r) => summaryOf(r)),
+    plans: rows.map((r) => planSummary(r)),
     unreadable,
   });
-}
-
-function summaryOf(r: PlanProgress): Record<string, unknown> {
-  return {
-    slug: r.slug,
-    title: r.title,
-    status: r.status,
-    version: r.version,
-    stage: r.stage,
-    done: r.tasks.filter((t) => t.state === "done").length,
-    total: r.tasks.length,
-    ready: r.ready,
-  };
 }
 
 function planNext(env: ServerEnv, input: Input): ToolResult {

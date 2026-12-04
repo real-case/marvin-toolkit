@@ -57,6 +57,7 @@ const REQUIRED_PROMPTS = [
   // plan-*
   "plan-create",
   "plan-next",
+  "plan-retro",
   "plan-status",
   // adr-*
   "adr-review",

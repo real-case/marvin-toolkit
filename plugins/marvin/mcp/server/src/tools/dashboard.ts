@@ -6,6 +6,7 @@ import type {
   AdrCorpusSummary,
   DashboardAudits,
   DashboardHandoff,
+  DashboardPlan,
   DashboardSpec,
   DashboardState,
   MetricsSummary,
@@ -33,6 +34,7 @@ import {
   specDigest,
 } from "../lib/state.js";
 import { projectMcpServers } from "../lib/help-data.js";
+import { planDigest } from "../lib/plan-progress.js";
 import { DASHBOARD_WIDGET_URI } from "../resources/widgets.js";
 
 /**
@@ -50,6 +52,7 @@ const SECTION_ORDER = [
   "project",
   "board",
   "work",
+  "plans",
   "handoffs",
   "audits",
   "artifacts",
@@ -72,7 +75,8 @@ export function buildDashboardTool(env: ServerEnv, version: string): AnyToolDef 
     name: "dashboard",
     description:
       "Whole-toolbox state report (ADR-0030): project paths/config/git/MCP servers, task-board " +
-      "counters, the current-work digest (active board cards + pipeline specs in flight), recent " +
+      "counters, the current-work digest (active board cards + pipeline specs in flight), " +
+      "implementation plans with their derived stage and ready tasks (ADR-0063), recent " +
       "handoffs with their age, audit findings by severity for the newest security and refactor " +
       "report, artifact inventories with freshness (task specs + verification.md age, handoffs), " +
       "lessons statistics, the " +
@@ -133,6 +137,7 @@ function renderDashboard(
     specs: specDigest(env.projectDir, specDir),
   };
   const handoffs = handoffDigest(env.handoffDir);
+  const plans = planDigest(env);
   const audits = auditDigest({
     security: env.securityDir,
     refactor: join(env.projectDir, ".marvin", "refactor"),
@@ -167,6 +172,7 @@ function renderDashboard(
       ...(board.malformed > 0 ? [`- ⚠ malformed files: ${board.malformed}`] : []),
     ],
     work: ["## Current work", ...renderWork(currentTasks.board, currentTasks.specs, specDir.rel)],
+    plans: ["## Plans", ...renderPlans(plans.plans, plans.unreadable)],
     handoffs: ["## Handoffs", ...renderHandoffs(handoffs)],
     audits: [
       "## Audits",
@@ -249,6 +255,7 @@ function renderDashboard(
     adr,
     lessons,
     metrics,
+    plans: plans.plans,
     ...(usage ? { usage } : {}),
     servers,
     current_tasks: currentTasks,
@@ -376,6 +383,23 @@ function renderWork(board: TaskCard[], specs: DashboardSpec[], specDirRel: strin
 }
 
 /** Recent handoffs, newest id first, each with the age of its `created` date. */
+/**
+ * One line per plan: stage, tasks done and the tasks ready to start (ADR-0063). A plan file
+ * that cannot be read is counted, never dropped silently; `/marvin:plan-status` names it.
+ */
+function renderPlans(plans: DashboardPlan[], unreadable: number): string[] {
+  const lines =
+    plans.length === 0 && unreadable === 0
+      ? ["- _No plans yet — `/marvin:plan-create` plans a large feature._"]
+      : plans.map(
+          (p) =>
+            `- \`${p.slug}\` ${p.title} · ${p.status} v${p.version} · ${p.stage} · ${p.done}/${p.total} done` +
+            (p.ready.length > 0 ? ` · ready: ${p.ready.join(", ")}` : ""),
+        );
+  if (unreadable > 0) lines.push(`- ⚠ unreadable plan(s): ${unreadable} — \`/marvin:plan-status\``);
+  return lines;
+}
+
 function renderHandoffs(handoffs: DashboardHandoff[]): string[] {
   if (handoffs.length === 0) {
     return ["- _No handoffs yet — `/marvin:handoff` captures the first one._"];
