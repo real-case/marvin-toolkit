@@ -21,6 +21,7 @@ export const GROUP_BLURBS: Record<string, string> = {
   core: "Everyday dev — commits, debugging, docs, ADRs, handoffs",
   adr: "Architecture Decision Record lifecycle",
   pr: "Pull-request lifecycle — create, review, resolve, merge",
+  plan: "Implementation plans for large features — plan, then deliver slice by slice",
   task: "Spec-driven pipeline — start, implement, verify, deliver",
   sec: "Security scanners — secrets, deps, threat models & more",
   refactor: "Code-health — audit, smells, plan, apply",
@@ -69,6 +70,8 @@ export const COMMAND_BLURBS: Record<string, string> = {
   "pr-review": "Review a PR on GitHub",
   "pr-resolve": "Address PR review threads",
   "pr-merge": "Merge a PR, then sync the base",
+  // plan
+  "plan-create": "Plan a large feature, stop at approval",
   // task
   "task-start": "Spec out a task (Phase 1)",
   "task-implement": "Implement a ready spec",
@@ -178,6 +181,9 @@ export const COMMAND_DETAILS: Record<string, string> = {
   "pr-resolve":
     "Resolve open PR review threads — fetch the unresolved ones, plan and apply fixes, push, then reply and mark each resolved.",
   "pr-merge": "Merge a pull request, then switch back to the base branch and pull.",
+  // plan
+  "plan-create":
+    "Plan a feature that needs several specs and PRs: scout the code, ask what it cannot answer, compare options, challenge hard-to-reverse decisions, write phases of one-PR tasks and review the plan. Stops at an approved plan under .marvin/plan/; starts no work.",
   // task
   "task-start":
     "Phase 1 of the task pipeline — a structured dialogue that produces an immutable, testable spec under .marvin/task/.",
@@ -277,6 +283,8 @@ export const COMMAND_EXAMPLES: Record<string, string> = {
   "pr-review": "/marvin:pr-review 42",
   "pr-resolve": "/marvin:pr-resolve 42",
   "pr-merge": "/marvin:pr-merge 42",
+  // plan
+  "plan-create": "/marvin:plan-create export reports to PDF",
   // task
   "task-start": "/marvin:task-start add pagination",
   "task-summary": "/marvin:task-summary add-pagination",
@@ -449,6 +457,12 @@ export const COMMAND_PROMPTS: Record<string, readonly string[]> = {
     "marvin, merge this PR",
     "marvin, merge PR 42 and sync the base",
     "marvin, land the pull request",
+  ],
+  // plan
+  "plan-create": [
+    "marvin, plan this feature before we build it",
+    "marvin, make an implementation plan for the billing rewrite",
+    "marvin, break this epic into phases",
   ],
   // task
   "task-start": [

@@ -37,7 +37,7 @@ test("catalog identity, grouping and completeness match the registry", async () 
 
   // Identity: every registry command, in registry order.
   assert.equal(catalog.commands.length, PROMPTS.length, "command count must equal the registry");
-  assert.equal(catalog.commands.length, 64, "the registry currently has 64 commands");
+  assert.equal(catalog.commands.length, 65, "the registry currently has 65 commands");
   assert.deepEqual(
     catalog.commands.map((c) => c.name),
     PROMPTS.map((p) => p.name),
@@ -104,12 +104,12 @@ test("counts equal an independent recount of the plugin sources", async () => {
   assert.deepEqual(catalog.counts, {
     prompts: PROMPTS.length,
     tools: 18,
-    agents: 14,
+    agents: 16,
     widgets: 10,
     version: plugin.version,
     license: plugin.license,
   });
-  assert.equal(PROMPTS.length, 64, "the registry currently has 64 commands");
+  assert.equal(PROMPTS.length, 65, "the registry currently has 65 commands");
 });
 
 test("committed catalog.json is in sync with the generator", async () => {

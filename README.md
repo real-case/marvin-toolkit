@@ -10,7 +10,7 @@ Marvin is a [Claude Code](https://docs.anthropic.com/en/docs/claude-code) plugin
 packages the whole development lifecycle as **one plugin, one MCP server, and one slash
 prefix** — `/marvin:`. Install it and you get structured, repeatable workflows for
 committing, reviewing, securing, documenting, and shipping code, all inside Claude Code.
-Under the hood it ships **64 prompts, 18 MCP tools, 14 agents, and 10 interactive widgets**
+Under the hood it ships **65 prompts, 18 MCP tools, 16 agents, and 10 interactive widgets**
 across nine command groups, built on a TypeScript MCP server that runs on Node.js 20 or
 later.
 
@@ -60,14 +60,15 @@ them off, set `"hooks": { "enabled": false }` in `.marvin/config.json`, or expor
 
 ## The command groups
 
-Commands follow the pattern `/marvin:<group>-<command>`, and singletons stay bare. The 64
-prompts divide into nine groups:
+Commands follow the pattern `/marvin:<group>-<command>`, and singletons stay bare. The 65
+prompts divide into ten groups:
 
 | Group | Purpose | Count |
 |-------|---------|-------|
 | _(bare)_ | Core developer tools | 18 |
 | `adr-*` | ADR lifecycle | 6 |
 | `pr-*` | Pull-request operations | 4 |
+| `plan-*` | Implementation plans for large features | 1 |
 | `task-*` | Spec-driven task pipeline | 7 |
 | `sec-*` | Security scanners | 11 |
 | `refactor-*` | Code-health family (read, plan, apply) | 4 |
@@ -135,6 +136,18 @@ These cover the pull request from open to merge.
 | `/marvin:pr-review` | Review a PR and post severity-tagged inline comments. |
 | `/marvin:pr-resolve` | Work through unresolved review threads — fix, push, reply, resolve. |
 | `/marvin:pr-merge` | Merge a PR, then check out the base branch and pull. |
+
+### Implementation plans — `plan-*`
+
+A plan sits above the task pipeline: it holds what several specs and pull requests share for a
+large feature, and every one of its tasks becomes one spec and one PR
+([ADR-0063](./docs/adr/0063-plan-command-family.md)). Creating a plan starts no work.
+
+| Command | Description |
+|---------|-------------|
+| `/marvin:plan-create` | Plan a large feature: questions, options, challenged decisions, phases of one-PR tasks, review. Stops at approval. |
+
+The `marvin-plan-critic` and `marvin-plan-challenger` agents support this command.
 
 ### Spec-driven task pipeline — `task-*`
 

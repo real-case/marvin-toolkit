@@ -4,7 +4,7 @@ Marvin is a Claude Code plugin that packages the whole development lifecycle as
 **one plugin, one MCP server, and one slash prefix** — `/marvin:`. It covers core
 developer tools, an Architecture Decision Record lifecycle, a spec-driven task
 pipeline, security scanners, a code-health refactoring family, a bug hunter, and a
-lightweight task tracker, and it ships **64 prompts, 18 MCP tools, 14 agents, and 10
+lightweight task tracker, and it ships **65 prompts, 18 MCP tools, 16 agents, and 10
 interactive widgets** across nine command groups.
 
 This page is the conceptual tour of how those pieces fit together and why the project
@@ -65,7 +65,7 @@ flowchart TB
 ## Command groups
 
 Commands follow the pattern `/marvin:<group>-<command>`, and singletons stay bare. The
-64 prompts divide into nine groups. The [command reference](./commands.md) lists every
+65 prompts divide into ten groups. The [command reference](./commands.md) lists every
 entry with a synopsis and the phrases that invoke it from chat.
 
 | Group | Purpose | Count |
@@ -73,6 +73,7 @@ entry with a synopsis and the phrases that invoke it from chat.
 | _(bare)_ | Core developer tools | 18 |
 | `adr-*` | ADR lifecycle | 6 |
 | `pr-*` | Pull-request operations | 4 |
+| `plan-*` | Implementation plans for large features | 1 |
 | `task-*` | Spec-driven task pipeline | 7 |
 | `sec-*` | Security scanners | 11 |
 | `refactor-*` | Code-health family (read, plan, apply) | 4 |
@@ -160,7 +161,7 @@ the job they do.
 
 ## Agents
 
-Fourteen subagents handle work that benefits from a fresh context or a constrained toolset.
+Sixteen subagents handle work that benefits from a fresh context or a constrained toolset.
 The read-only and read-mostly agents pin their access with a `tools:` allowlist, which is
 what actually enforces their contract, because a subagent that omits `tools:` inherits
 every tool.
@@ -181,6 +182,8 @@ every tool.
 | `marvin-hunt-hunter` | Hunts one hotspot batch for defects and returns claims, read-only. |
 | `marvin-hunt-skeptic` | Tries to disprove one claim, read-only. |
 | `marvin-hunt-referee` | Rules between a claim and its rebuttal, read-only. |
+| `marvin-plan-critic` | Independent review of an implementation plan, read-only. |
+| `marvin-plan-challenger` | Argues against one hard-to-reverse plan decision, read-only. |
 
 ## The task pipeline
 
