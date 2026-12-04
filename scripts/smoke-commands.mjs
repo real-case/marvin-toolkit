@@ -54,8 +54,6 @@ const REQUIRED_PROMPTS = [
   "pr-review",
   "pr-resolve",
   "pr-merge",
-  // plan-*
-  "plan-create",
   // adr-*
   "adr-review",
   "adr-accept",
