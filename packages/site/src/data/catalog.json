@@ -1,11 +1,11 @@
 {
-  "version": "0.42.0",
+  "version": "0.49.0",
   "counts": {
-    "prompts": 64,
-    "tools": 17,
-    "agents": 14,
+    "prompts": 68,
+    "tools": 18,
+    "agents": 16,
     "widgets": 10,
-    "version": "0.42.0",
+    "version": "0.49.0",
     "license": "MIT"
   },
   "groups": [
@@ -22,6 +22,11 @@
     {
       "key": "pr",
       "blurb": "Pull-request lifecycle — create, review, resolve, merge",
+      "count": 4
+    },
+    {
+      "key": "plan",
+      "blurb": "Implementation plans for large features — plan, then deliver slice by slice",
       "count": 4
     },
     {
@@ -409,6 +414,58 @@
         "marvin, regenerate the ADR summary"
       ],
       "human": true
+    },
+    {
+      "name": "plan-create",
+      "group": "plan",
+      "blurb": "Plan a large feature, stop at approval",
+      "description": "Plan a feature that needs several specs and PRs: scout the code, ask what it cannot answer, compare options, challenge hard-to-reverse decisions, write phases of one-PR tasks and review the plan. Stops at an approved plan under .marvin/plan/; starts no work.",
+      "phrases": [
+        "marvin, plan this feature before we build it",
+        "marvin, make an implementation plan for the billing rewrite",
+        "marvin, break this epic into phases"
+      ],
+      "example": "/marvin:plan-create export reports to PDF",
+      "human": false
+    },
+    {
+      "name": "plan-status",
+      "group": "plan",
+      "blurb": "Where each plan stands",
+      "description": "Show every implementation plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready to start. Derived from the board and the spec corpus, never updated by hand.",
+      "phrases": [
+        "marvin, where does the plan stand",
+        "marvin, show the progress of the pdf-export plan",
+        "marvin, which plan tasks are ready"
+      ],
+      "example": "/marvin:plan-status pdf-export",
+      "human": false
+    },
+    {
+      "name": "plan-next",
+      "group": "plan",
+      "blurb": "Start the plan's next ready task",
+      "description": "Take the next ready task of an approved plan into the task pipeline: ensure a board card, build a self-contained plan brief with the criteria it owns and the decisions it inherits, hand it to task-start (or the autopilot), then link the spec and PR back.",
+      "phrases": [
+        "marvin, start the next task from the plan",
+        "marvin, continue the plan",
+        "marvin, take the next phase of the pdf-export plan"
+      ],
+      "example": "/marvin:plan-next pdf-export autopilot",
+      "human": false
+    },
+    {
+      "name": "plan-retro",
+      "group": "plan",
+      "blurb": "Close a phase, turn surprises into lessons",
+      "description": "Close a finished phase or plan: compare the approved plan with what shipped, name the stage that should have caught each surprise, write process lessons that the next plan recalls, and keep changes to marvin itself as proposals in the report.",
+      "phrases": [
+        "marvin, run a retro on the plan",
+        "marvin, close phase 1 of the pdf-export plan",
+        "marvin, what did the plan get wrong"
+      ],
+      "example": "/marvin:plan-retro pdf-export P1",
+      "human": false
     },
     {
       "name": "task-start",

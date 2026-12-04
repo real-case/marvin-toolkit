@@ -46,7 +46,10 @@ test("the MCP guard covers every marvin tool a child could misuse", () => {
   const entry = s.hooks.PreToolUse.find((m) =>
     m.hooks.some((h) => /child-mcp-guard\.mjs/.test(h.command)),
   );
-  assert.equal(entry.matcher, "mcp__.*marvin.*__(task|tracker|spec|adr|lessons|verify|report)$");
+  assert.equal(
+    entry.matcher,
+    "mcp__.*marvin.*__(task|tracker|spec|adr|lessons|verify|report|plan)$",
+  );
   const matcher = new RegExp(entry.matcher);
   for (const tool of ["task", "tracker", "spec", "adr", "lessons", "verify", "report"]) {
     assert.ok(matcher.test(`mcp__plugin_marvin_marvin__${tool}`), tool);
@@ -75,4 +78,10 @@ test("hook commands name the real hooks directory, never a symlinked spelling of
 
 test("a hooks directory that does not exist is an error, not a settings file full of dead paths", () => {
   assert.throws(() => buildRoleSettings("executor", join(base, "nope")), /ENOENT/);
+});
+
+test("the sandbox block goes in as the settings file's sandbox key, and only when given", () => {
+  const block = { enabled: true, network: { allowedDomains: [] } };
+  assert.deepEqual(buildRoleSettings("executor").sandbox, undefined);
+  assert.deepEqual(build("executor", H, block).sandbox, block);
 });

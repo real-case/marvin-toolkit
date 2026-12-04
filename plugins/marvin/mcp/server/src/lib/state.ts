@@ -63,11 +63,12 @@ export function gitState(projectDir: string): DashboardState["git"] {
   };
 }
 
-const GROUP_PREFIXES = ["adr", "pr", "task", "sec", "refactor", "audit", "hunt", "track"];
+const GROUP_PREFIXES = ["adr", "pr", "plan", "task", "sec", "refactor", "audit", "hunt", "track"];
 export const GROUP_ORDER = [
   "core",
   "adr",
   "pr",
+  "plan",
   "task",
   "sec",
   "refactor",

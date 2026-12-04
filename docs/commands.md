@@ -121,6 +121,20 @@ These commands cover the pull request from open to merge.
 | `/marvin:pr-resolve` | Work through unresolved review threads — plan, fix, push, then reply to and resolve each. | `marvin resolve PR 51`, `address the review comments on #51`, `fix the PR feedback` |
 | `/marvin:pr-merge` | Merge a PR, then check out the base branch and pull. | `marvin merge PR 51`, `land this PR`, `merge it and pull the base` |
 
+## Implementation plans — `plan-*`
+
+A plan holds what several specs and pull requests share for a large feature: requirements,
+decisions, phases and tasks, each task sized to one spec and one PR. The plan lives under
+`.marvin/plan/<slug>/`, and the `plan` tool derives its progress from the board and the spec
+corpus ([ADR-0063](./adr/0063-plan-command-family.md)).
+
+| Command | What it does | Say it in chat |
+|---------|--------------|----------------|
+| `/marvin:plan-create` | Plan a feature that needs several specs and PRs: scout the code, ask only what it cannot answer, compare options, have `marvin-plan-challenger` argue against hard-to-reverse decisions, write phases of one-PR tasks, and review the plan with `marvin-plan-critic`. Stops at an approved plan; cards are created only on request, and no work starts. | `marvin plan this feature`, `make an implementation plan`, `break this epic into phases` |
+| `/marvin:plan-status` | Show every plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready. Progress is derived from the board and the spec corpus. | `where does the plan stand`, `which plan tasks are ready` |
+| `/marvin:plan-next` | Start the next ready task of an approved plan: ensure a board card, build a self-contained plan brief (scope, the criteria it owns, the decisions it inherits), hand it to `task-start` or the autopilot, then link the spec and PR back to the plan. | `start the next task from the plan`, `continue the plan` |
+| `/marvin:plan-retro` | Close a finished phase or the whole plan: compare the approved plan with what shipped, record each surprise with the stage that should have caught it, write `process` lessons through the `lessons` tool, and keep changes to marvin's own prompts as proposals in the report under `.marvin/plan/<slug>/retro/`. | `retro the plan`, `close the phase` |
+
 ## Spec-driven task pipeline — `task-*`
 
 These commands separate the human decisions in a spec from the automated execution that
@@ -267,7 +281,7 @@ The panel is additive, so a text-only host shows the same information as text.
 
 ## Deterministic MCP tools
 
-Where determinism matters, the prompts delegate to seventeen typed MCP tools, each declaring
+Where determinism matters, the prompts delegate to eighteen typed MCP tools, each declaring
 a zod input schema. The commands above invoke them, and the model can call them directly,
 but they are not typed as slash commands.
 
@@ -290,10 +304,11 @@ but they are not typed as slash commands.
 | `pipeline` | The autopilot pipeline's read-only door — `paths` locates the `marvin-pipe` CLI and its assets, `status` reads one run back. Runs are driven by the CLI, never by this tool. |
 | `autopilot-report` | One periodic status report of an autopilot run as a card, written by `marvin-pipe await --report-min` ([ADR-0051](./adr/0051-periodic-autopilot-status-card.md)). |
 | `hunt` | The bug hunter's state under `.marvin/hunt/` — runs, hotspots, flow map, the append-only findings ledger, the verification protocol, coverage, triage and reports. Never edits source, commits or pushes. |
+| `plan` | Implementation plans under `.marvin/plan/<slug>/` — the plan's requirements, criteria, phases and tasks, the shape rules that refuse a broken plan, approval, links to cards, specs and pull requests, and progress derived from the board and the spec corpus. Never writes `plan.md`, code or cards. |
 
 ## Agents
 
-Fourteen Claude Code subagents load on install and are invoked through the Task tool or by the
+Sixteen Claude Code subagents load on install and are invoked through the Task tool or by the
 pipeline.
 
 | Agent | Role |
@@ -312,6 +327,8 @@ pipeline.
 | `marvin-hunt-hunter` | Hunts one hotspot batch for defects and returns claims, read-only. |
 | `marvin-hunt-skeptic` | Tries to disprove one claim, read-only. |
 | `marvin-hunt-referee` | Rules between a claim and its rebuttal, read-only. |
+| `marvin-plan-critic` | Independent review of an implementation plan, read-only. |
+| `marvin-plan-challenger` | Argues against one hard-to-reverse plan decision, read-only. |
 
 For the install steps and the lifecycle overview, see the [README](../README.md), and for
 the contributor reference, see [CLAUDE.md](../CLAUDE.md).

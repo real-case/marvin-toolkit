@@ -141,7 +141,7 @@ export const PROMPTS: PromptDef[] = [
     name: "help",
     description:
       "Marvin welcome banner + dashboard — project summary, configured MCP servers, the command groups, and the full per-command reference, optionally filtered to one group (core/adr/pr/task/sec/refactor/audit/hunt/track).",
-    body: "Invoke the `help` MCP tool from the `marvin` server. If the user named a section (core, adr, pr, task, sec, refactor, audit, hunt, track) in their message, pass it as `section`; otherwise call with no arguments. Present the tool's text result exactly as it was returned — do not summarise it, reformat it, or add a preamble.",
+    body: "Invoke the `help` MCP tool from the `marvin` server. If the user named a section (core, adr, pr, plan, task, sec, refactor, audit, hunt, track) in their message, pass it as `section`; otherwise call with no arguments. Present the tool's text result exactly as it was returned — do not summarise it, reformat it, or add a preamble.",
   },
   {
     // Thin tool wrapper (inline body) — the whole-toolbox state report backed
@@ -150,7 +150,7 @@ export const PROMPTS: PromptDef[] = [
     name: "dashboard",
     description:
       "Marvin toolbox dashboard — task board, current work, recent handoffs, audit findings, artifact inventories with freshness, ADR corpus by status, lessons stats, and the local usage summary in one report.",
-    body: "Invoke the `dashboard` MCP tool from the `marvin` server. If the user named a section (project, board, work, handoffs, audits, artifacts, adr, lessons, usage, commands) in their message, pass it as `section`; otherwise call with no arguments. Present the report as-is; no preamble.",
+    body: "Invoke the `dashboard` MCP tool from the `marvin` server. If the user named a section (project, board, work, plans, handoffs, audits, artifacts, adr, lessons, usage, commands) in their message, pass it as `section`; otherwise call with no arguments. Present the report as-is; no preamble.",
   },
   {
     // Thin tool wrapper (inline body) — the unified read side of every report
@@ -224,6 +224,32 @@ export const PROMPTS: PromptDef[] = [
     description:
       "Regenerate the marker-managed architecture-decisions digest in CLAUDE.md from accepted ADRs only — diff shown, confirmation before writing. Human-run.",
     skill: "adr-sync",
+  },
+
+  // ── plan (implementation plans above the task pipeline, ADR-0063) ───
+  {
+    name: "plan-create",
+    description:
+      "Create an implementation plan for a large feature that needs several specs and PRs — scout the code, ask only what it cannot answer, compare options, challenge hard-to-reverse decisions, write a phased plan whose every task is one spec and one PR, and review it. Stops at an approved plan under .marvin/plan/<slug>/; starts no work.",
+    skill: "plan-create",
+  },
+  {
+    name: "plan-status",
+    description:
+      "Implementation plan status — every plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready, derived from the board and the spec corpus.",
+    body: 'Invoke the `plan` MCP tool from the `marvin` server with `action: "status"`. If the user named a plan slug in their message, pass it as `slug`; otherwise omit it to list every plan. Present the returned text as-is; do not add preamble.',
+  },
+  {
+    name: "plan-next",
+    description:
+      "Start the next ready task of an approved implementation plan — make sure it has a card, build a plan brief (scope, owned acceptance criteria, inherited decisions and constraints) and hand it to task-start or the autopilot, then link the spec back to the plan.",
+    skill: "plan-next",
+  },
+  {
+    name: "plan-retro",
+    description:
+      "Close a phase or a whole implementation plan with a retrospective — compare the approved plan with what shipped, record each surprise with the stage that should have caught it, write project lessons through the lessons tool, and keep changes to marvin itself as proposals.",
+    skill: "plan-retro",
   },
 
   // ── task (taskmaster spec pipeline) ──────────────────────────────────

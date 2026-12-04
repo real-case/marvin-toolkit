@@ -1,0 +1,199 @@
+{
+  "skill": "plan-next",
+  "target": "plan-next",
+  "note": "mock_rate encodes the IDEAL outcome so `--decider mock` demonstrates the pipeline; real deciders ignore it and measure the description. plan-next takes the next ready task of an approved plan into the task pipeline; the near-misses are plan-create (a new or changed plan), task-start (a task outside any plan), task-implement (execution), the track-* board commands and debug.",
+  "queries": [
+    {
+      "id": "pos-1",
+      "text": "start the next task from the plan",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-2",
+      "text": "бери следующую задачу из плана pdf-export",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-3",
+      "text": "continue the billing-v2 plan with whatever is ready next",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-4",
+      "text": "what's next in the plan? pick it up and spec it",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-5",
+      "text": "start phase 2 of the notifications plan",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-6",
+      "text": "take P2.T1 of the pdf-export plan into the task pipeline",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-7",
+      "text": "hand the next ready plan task to the autopilot",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-8",
+      "text": "marvin plan next",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-9",
+      "text": "move on to the next slice of the implementation plan we approved",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-10",
+      "text": "продолжай план, запускай следующую задачу",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "neg-1",
+      "text": "plan this new feature: multi-currency invoicing across billing and reports",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "mock_rate": 0,
+      "note": "a new plan → plan-create"
+    },
+    {
+      "id": "neg-2",
+      "text": "start a task to add rate limiting to the login endpoint",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "mock_rate": 0,
+      "note": "a task that is not part of a plan → task-start"
+    },
+    {
+      "id": "neg-3",
+      "text": "implement the approved spec now",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "mock_rate": 0,
+      "note": "execution of a ready spec → task-implement"
+    },
+    {
+      "id": "neg-4",
+      "text": "move card 042 to review",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "mock_rate": 0,
+      "note": "board move → track-move"
+    },
+    {
+      "id": "neg-5",
+      "text": "show what's on the board",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "mock_rate": 0,
+      "note": "board view → track-list"
+    },
+    {
+      "id": "neg-6",
+      "text": "commit these changes",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "mock_rate": 0,
+      "note": "already written → commit"
+    },
+    {
+      "id": "neg-7",
+      "text": "why does the export job time out on large files?",
+      "should_trigger": false,
+      "split": "validation",
+      "kind": "negative",
+      "mock_rate": 0,
+      "note": "one failure to investigate → debug"
+    },
+    {
+      "id": "neg-8",
+      "text": "add a requirement to the pdf-export plan",
+      "should_trigger": false,
+      "split": "validation",
+      "kind": "negative",
+      "mock_rate": 0,
+      "note": "changing a plan → plan-create"
+    },
+    {
+      "id": "cmp-win-1",
+      "text": "start the next ready task of the pdf-export plan",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "competition",
+      "winner": "plan-next",
+      "mock_rate": 1,
+      "note": "a task of an approved plan → plan-next builds the brief, then task-start"
+    },
+    {
+      "id": "cmp-win-2",
+      "text": "continue the approved plan and spec its next task",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "competition",
+      "winner": "plan-next",
+      "mock_rate": 1,
+      "note": "the plan decides what the task is → plan-next beats task-start"
+    },
+    {
+      "id": "cmp-lose-1",
+      "text": "make an implementation plan for the SSO migration",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "competition",
+      "winner": "plan-create",
+      "mock_rate": 0,
+      "note": "no plan yet → plan-create wins"
+    },
+    {
+      "id": "cmp-lose-2",
+      "text": "start a task to fix the flaky upload test",
+      "should_trigger": false,
+      "split": "validation",
+      "kind": "competition",
+      "winner": "task-start",
+      "mock_rate": 0,
+      "note": "no plan involved → task-start wins"
+    }
+  ]
+}

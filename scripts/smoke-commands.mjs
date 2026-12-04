@@ -54,6 +54,11 @@ const REQUIRED_PROMPTS = [
   "pr-review",
   "pr-resolve",
   "pr-merge",
+  // plan-*
+  "plan-create",
+  "plan-next",
+  "plan-retro",
+  "plan-status",
   // adr-*
   "adr-review",
   "adr-accept",
@@ -118,6 +123,7 @@ const REQUIRED_TOOLS = [
   "pipeline",
   "autopilot-report",
   "hunt",
+  "plan",
 ];
 
 /**

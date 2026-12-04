@@ -1,12 +1,12 @@
 import { createRequire } from 'node:module';
-import { readFileSync, appendFileSync, mkdirSync, existsSync, writeFileSync, statSync, renameSync, readdirSync, realpathSync, lstatSync, unlinkSync } from 'fs';
+import { readFileSync, appendFileSync, mkdirSync, existsSync, writeFileSync, statSync, renameSync, readdirSync, realpathSync, lstatSync, unlinkSync, copyFileSync } from 'fs';
 import { join, dirname, posix, basename, isAbsolute, relative, sep, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import process2 from 'process';
 import { execFileSync, spawn, spawnSync } from 'child_process';
+import { homedir } from 'os';
 import { createHash } from 'crypto';
 import { performance } from 'perf_hooks';
-import { homedir } from 'os';
 
 const require$1 = createRequire(import.meta.url);
 var __create = Object.create;
@@ -29025,7 +29025,7 @@ var PROMPTS = [
     // derived from this registry (ADR-0024). Optional `section` filter.
     name: "help",
     description: "Marvin welcome banner + dashboard \u2014 project summary, configured MCP servers, the command groups, and the full per-command reference, optionally filtered to one group (core/adr/pr/task/sec/refactor/audit/hunt/track).",
-    body: "Invoke the `help` MCP tool from the `marvin` server. If the user named a section (core, adr, pr, task, sec, refactor, audit, hunt, track) in their message, pass it as `section`; otherwise call with no arguments. Present the tool's text result exactly as it was returned \u2014 do not summarise it, reformat it, or add a preamble."
+    body: "Invoke the `help` MCP tool from the `marvin` server. If the user named a section (core, adr, pr, plan, task, sec, refactor, audit, hunt, track) in their message, pass it as `section`; otherwise call with no arguments. Present the tool's text result exactly as it was returned \u2014 do not summarise it, reformat it, or add a preamble."
   },
   {
     // Thin tool wrapper (inline body) — the whole-toolbox state report backed
@@ -29033,7 +29033,7 @@ var PROMPTS = [
     // stays on `help`; this aggregates the artifact/corpus/usage state.
     name: "dashboard",
     description: "Marvin toolbox dashboard \u2014 task board, current work, recent handoffs, audit findings, artifact inventories with freshness, ADR corpus by status, lessons stats, and the local usage summary in one report.",
-    body: "Invoke the `dashboard` MCP tool from the `marvin` server. If the user named a section (project, board, work, handoffs, audits, artifacts, adr, lessons, usage, commands) in their message, pass it as `section`; otherwise call with no arguments. Present the report as-is; no preamble."
+    body: "Invoke the `dashboard` MCP tool from the `marvin` server. If the user named a section (project, board, work, plans, handoffs, audits, artifacts, adr, lessons, usage, commands) in their message, pass it as `section`; otherwise call with no arguments. Present the report as-is; no preamble."
   },
   {
     // Thin tool wrapper (inline body) — the unified read side of every report
@@ -29096,6 +29096,27 @@ var PROMPTS = [
     name: "adr-sync",
     description: "Regenerate the marker-managed architecture-decisions digest in CLAUDE.md from accepted ADRs only \u2014 diff shown, confirmation before writing. Human-run.",
     skill: "adr-sync"
+  },
+  // ── plan (implementation plans above the task pipeline, ADR-0063) ───
+  {
+    name: "plan-create",
+    description: "Create an implementation plan for a large feature that needs several specs and PRs \u2014 scout the code, ask only what it cannot answer, compare options, challenge hard-to-reverse decisions, write a phased plan whose every task is one spec and one PR, and review it. Stops at an approved plan under .marvin/plan/<slug>/; starts no work.",
+    skill: "plan-create"
+  },
+  {
+    name: "plan-status",
+    description: "Implementation plan status \u2014 every plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready, derived from the board and the spec corpus.",
+    body: 'Invoke the `plan` MCP tool from the `marvin` server with `action: "status"`. If the user named a plan slug in their message, pass it as `slug`; otherwise omit it to list every plan. Present the returned text as-is; do not add preamble.'
+  },
+  {
+    name: "plan-next",
+    description: "Start the next ready task of an approved implementation plan \u2014 make sure it has a card, build a plan brief (scope, owned acceptance criteria, inherited decisions and constraints) and hand it to task-start or the autopilot, then link the spec back to the plan.",
+    skill: "plan-next"
+  },
+  {
+    name: "plan-retro",
+    description: "Close a phase or a whole implementation plan with a retrospective \u2014 compare the approved plan with what shipped, record each surprise with the stage that should have caught it, write project lessons through the lessons tool, and keep changes to marvin itself as proposals.",
+    skill: "plan-retro"
   },
   // ── task (taskmaster spec pipeline) ──────────────────────────────────
   {
@@ -29339,6 +29360,7 @@ function loadEnv(env2 = process.env) {
   const reportDir = env2.MARVIN_REPORT_DIR ?? join(projectDir, ".marvin", "report");
   const metricsDir = env2.MARVIN_METRICS_DIR ?? join(projectDir, ".marvin", "metrics");
   const huntDir = env2.MARVIN_HUNT_DIR ?? join(projectDir, ".marvin", "hunt");
+  const planDir = env2.MARVIN_PLAN_DIR ?? join(projectDir, ".marvin", "plan");
   return {
     projectDir,
     tasksDir,
@@ -29350,7 +29372,8 @@ function loadEnv(env2 = process.env) {
     usageDir,
     reportDir,
     metricsDir,
-    huntDir
+    huntDir,
+    planDir
   };
 }
 function validatePrefix(prefix) {
@@ -29386,6 +29409,76 @@ function volatileEntryProblem(entry) {
   if (entry.endsWith("/") && !bare.includes("/")) {
     return "it is a whole top-level directory; name the state under it";
   }
+  return null;
+}
+var DEFAULT_ALLOWED_DOMAINS = [
+  "github.com",
+  "api.github.com",
+  "registry.npmjs.org"
+];
+var DEFAULT_DENY_READ = [
+  "~/.ssh",
+  "~/.aws",
+  "~/.azure",
+  "~/.config/gcloud",
+  "~/.gnupg",
+  "~/.kube",
+  "~/.docker",
+  "~/.netrc",
+  "~/.npmrc",
+  "~/.yarnrc.yml",
+  "~/.pypirc",
+  "~/.git-credentials",
+  "~/.claude",
+  "~/.claude.json"
+];
+var DOMAIN = /^(\*\.)?[a-z0-9]([a-z0-9-]*[a-z0-9])?(\.[a-z0-9]([a-z0-9-]*[a-z0-9])?)*(:\d{1,5})?$/i;
+function domainProblem(domain) {
+  if (domain === "*") return "a bare * allows every host";
+  if (!DOMAIN.test(domain)) return "expected host, *.host or host:port";
+  if (domain.startsWith("*.")) {
+    const labels = domain.slice(2).replace(/:\d+$/, "").split(".");
+    if (labels.length < 2) return "a wildcard over a whole top-level domain allows almost any host";
+  }
+  return null;
+}
+var NEVER_WRITE = [
+  "~/.ssh",
+  "~/.aws",
+  "~/.gnupg",
+  "~/.config",
+  "~/.local/bin",
+  "~/.claude",
+  "~/.claude.json",
+  "~/.gitconfig",
+  "~/.npmrc",
+  "~/.bashrc",
+  "~/.bash_profile",
+  "~/.bash_login",
+  "~/.profile",
+  "~/.zshrc",
+  "~/.zshenv",
+  "~/.zprofile",
+  "~/.zlogin",
+  "~/bin"
+];
+var HOME_ROOT = /^\/(root|home|Users)(\/[^/]+)?$/;
+var normal = (p) => posix.normalize(p).replace(/\/+$/, "") || "/";
+var covers = (outer, inner) => inner === outer || inner.startsWith(`${outer}/`);
+function writePathProblem(path) {
+  if (/[\n\0]/.test(path)) return "contains a newline or NUL";
+  if (!path.startsWith("/") && !path.startsWith("~/")) return "must be absolute or start with ~/";
+  const p = normal(path);
+  if (p === "/" || p === "~") return "would open the whole filesystem or home";
+  if (HOME_ROOT.test(p)) return "would open a whole home directory";
+  for (const bad of NEVER_WRITE) {
+    if (covers(bad, p) || covers(p, bad)) return `would let a child write ${bad}`;
+  }
+  return null;
+}
+function readPathProblem(path) {
+  if (/[\n\0]/.test(path)) return "contains a newline or NUL";
+  if (!path.startsWith("/") && !path.startsWith("~/")) return "must be absolute or start with ~/";
   return null;
 }
 
@@ -29528,6 +29621,18 @@ var regexField = (field) => external_exports.string().min(1).superRefine((value,
     });
   }
 });
+var listOf = (field, problem) => external_exports.array(external_exports.string()).superRefine((list, ctx) => {
+  list.forEach((entry, i) => {
+    const why = problem(entry);
+    if (why !== null) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        message: `${field} entry ${entry} is refused: ${why}`,
+        path: [i]
+      });
+    }
+  });
+});
 var PipelineConfig = external_exports.object({
   /** Run branch name; placeholders `{tracker}` and `{slug}`. */
   branch_template: external_exports.string().min(1).default("feature/{tracker}--{slug}"),
@@ -29591,7 +29696,24 @@ var PipelineConfig = external_exports.object({
         });
       }
     });
-  }).default(["git", "npm run", "npm ci", "npx --no"])
+  }).default(["git", "npm run", "npm ci", "npx --no"]),
+  /**
+   * Claude Code's OS sandbox around every child's Bash commands (ADR-0061): writes confined to
+   * the worktree, git's paths, a per-run npm cache and `allow_write`; reads kept from `deny_read`;
+   * network confined to `allowed_domains`. Fails closed.
+   */
+  child_sandbox: external_exports.object({
+    enabled: external_exports.boolean().default(true),
+    allowed_domains: listOf("allowed_domains", domainProblem).default([
+      ...DEFAULT_ALLOWED_DOMAINS
+    ]),
+    /** Paths outside the worktree a child may write; the engine adds git's and the npm cache. */
+    allow_write: listOf("allow_write", writePathProblem).default([]),
+    /** Paths a child may not read: credentials and keys in the home directory. */
+    deny_read: listOf("deny_read", readPathProblem).default([...DEFAULT_DENY_READ]),
+    /** Linux only: bubblewrap inside an unprivileged container (weaker isolation). */
+    weaker_nested: external_exports.boolean().default(false)
+  }).default({})
 });
 var Config = external_exports.object({
   base_branch: external_exports.string().default("dev"),
@@ -30228,25 +30350,25 @@ function parseAdrFile(raw, filename, relPath) {
   const nameMatch = filename.match(FILENAME_RE);
   const number3 = nameMatch ? Number(nameMatch[1]) : null;
   const slug = nameMatch?.[2] ?? "";
-  const fail2 = (kind, reason) => ({
+  const fail3 = (kind, reason) => ({
     ok: false,
     malformed: { filename, number: number3, kind, reason }
   });
   if (!nameMatch || number3 === null) {
-    return fail2("missing-title", `filename does not match NNNN-<slug>.md`);
+    return fail3("missing-title", `filename does not match NNNN-<slug>.md`);
   }
   const title = extractTitle(raw);
-  if (!title) return fail2("missing-title", "no `# <title>` heading found");
+  if (!title) return fail3("missing-title", "no `# <title>` heading found");
   const statusSource = extractStatusSource(raw);
   if (!statusSource) {
-    return fail2(
+    return fail3(
       "missing-status",
       "no status header found (neither a `| Status | \u2026 |` table row nor a `## Status` section)"
     );
   }
   const status2 = normalizeStatus(statusSource.text);
   if (!status2) {
-    return fail2(
+    return fail3(
       "invalid-status",
       `status "${compact(statusSource.text)}" is not in the vocabulary (${ADR_STATUSES.join(" | ")})`
     );
@@ -30913,14 +31035,14 @@ ${problems.map((p) => `- ${p}`).join("\n")}
 Fix the record and retry; nothing was written.`
     );
   }
-  const today = isoToday();
-  const stamped = stampAccepted(raw, record2.style, today);
+  const today2 = isoToday();
+  const stamped = stampAccepted(raw, record2.style, today2);
   if (!stamped.ok) return err(`Cannot stamp ADR-${formatAdrId(record2.number)}: ${stamped.error}.`);
   writeAdrFileAtomic(join(ctx.dir.abs, record2.filename), stamped.text);
   const fresh = loadContext(env2);
   const updated = fresh.corpus.records.find((r) => r.number === record2.number);
   const lines = [
-    `Accepted **ADR-${formatAdrId(record2.number)} \u2014 ${record2.title}**, dated ${today}.`,
+    `Accepted **ADR-${formatAdrId(record2.number)} \u2014 ${record2.title}**, dated ${today2}.`,
     `File: \`${record2.path}\``
   ];
   appendIndexReminder(lines, fresh);
@@ -30947,7 +31069,7 @@ function runSupersede(env2, ctx, input) {
       `ADR-${formatAdrId(old.number)} is already superseded${old.superseded_by.length > 0 ? ` by ${old.superseded_by.map((n) => `ADR-${formatAdrId(n)}`).join(", ")}` : ""}.`
     );
   }
-  const today = isoToday();
+  const today2 = isoToday();
   let successor;
   if (input.successor !== void 0) {
     if (input.successor === old.number) {
@@ -30980,7 +31102,7 @@ function runSupersede(env2, ctx, input) {
     if (existsSync(path)) {
       return err(`\`${ctx.dir.rel}/${filename}\` already exists \u2014 nothing was written.`);
     }
-    writeAdrFileAtomic(path, renderAdrSkeleton({ number: number3, title, date: today, supersedes: old }));
+    writeAdrFileAtomic(path, renderAdrSkeleton({ number: number3, title, date: today2, supersedes: old }));
     successor = { number: number3, filename, created: true };
   }
   const oldRaw = readFileSync(join(ctx.dir.abs, old.filename), "utf8");
@@ -31409,7 +31531,22 @@ var CritiqueSchema = external_exports.object({
     blocker: external_exports.string().min(1),
     attempted: external_exports.string().min(1),
     recommendation: external_exports.string().min(1)
-  }).optional()
+  }).optional(),
+  pass: external_exports.number().int().positive().optional(),
+  coverage: external_exports.array(
+    external_exports.object({
+      category: external_exports.string().min(1),
+      result: external_exports.enum(["clean", "findings", "n/a"])
+    })
+  ).min(1).optional(),
+  ledger: external_exports.object({
+    fixed: external_exports.number().int().nonnegative(),
+    still_open: external_exports.number().int().nonnegative(),
+    regressed: external_exports.number().int().nonnegative()
+  }).optional(),
+  snapshot: external_exports.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/, "snapshot must be a git object id").optional(),
+  missed: external_exports.number().int().nonnegative().optional(),
+  introduced: external_exports.number().int().nonnegative().optional()
 }).superRefine((value, ctx) => {
   const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
   if (unable && !value.inability) {
@@ -31418,6 +31555,35 @@ var CritiqueSchema = external_exports.object({
       path: ["inability"],
       message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)"
     });
+  }
+  for (const field of ["ledger", "missed", "introduced"]) {
+    if (value[field] !== void 0 && (value.pass ?? 1) < 2) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} describes a re-dispatch and requires pass >= 2`
+      });
+    }
+  }
+  const blockers = value.compliance.blockers + value.quality.blockers;
+  const late2 = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (late2 > blockers) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: `missed + introduced (${late2}) cannot exceed the blockers the axes count (${blockers})`
+    });
+  }
+  if (value.coverage) {
+    const reported = blockers + value.compliance.warnings + value.quality.warnings > 0;
+    const rowed = value.coverage.some((row) => row.result === "findings");
+    if (reported !== rowed) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: ["coverage"],
+        message: reported ? "the axes count findings but no coverage row is `findings`" : "a coverage row is `findings` but the axes count no blocker or warning"
+      });
+    }
   }
 });
 var VERDICT_RANK = {
@@ -33378,11 +33544,12 @@ function gitState(projectDir) {
     branch: inGitRepo(projectDir) ? currentBranch(projectDir) : null
   };
 }
-var GROUP_PREFIXES = ["adr", "pr", "task", "sec", "refactor", "audit", "hunt", "track"];
+var GROUP_PREFIXES = ["adr", "pr", "plan", "task", "sec", "refactor", "audit", "hunt", "track"];
 var GROUP_ORDER2 = [
   "core",
   "adr",
   "pr",
+  "plan",
   "task",
   "sec",
   "refactor",
@@ -33510,6 +33677,7 @@ var GROUP_BLURBS = {
   core: "Everyday dev \u2014 commits, debugging, docs, ADRs, handoffs",
   adr: "Architecture Decision Record lifecycle",
   pr: "Pull-request lifecycle \u2014 create, review, resolve, merge",
+  plan: "Implementation plans for large features \u2014 plan, then deliver slice by slice",
   task: "Spec-driven pipeline \u2014 start, implement, verify, deliver",
   sec: "Security scanners \u2014 secrets, deps, threat models & more",
   refactor: "Code-health \u2014 audit, smells, plan, apply",
@@ -33549,6 +33717,11 @@ var COMMAND_BLURBS = {
   "pr-review": "Review a PR on GitHub",
   "pr-resolve": "Address PR review threads",
   "pr-merge": "Merge a PR, then sync the base",
+  // plan
+  "plan-create": "Plan a large feature, stop at approval",
+  "plan-status": "Where each plan stands",
+  "plan-next": "Start the plan's next ready task",
+  "plan-retro": "Close a phase, turn surprises into lessons",
   // task
   "task-start": "Spec out a task (Phase 1)",
   "task-implement": "Implement a ready spec",
@@ -33624,6 +33797,11 @@ var COMMAND_DETAILS = {
   "pr-review": "Review a pull request on GitHub and post the review there \u2014 inline comments by severity plus a summary.",
   "pr-resolve": "Resolve open PR review threads \u2014 fetch the unresolved ones, plan and apply fixes, push, then reply and mark each resolved.",
   "pr-merge": "Merge a pull request, then switch back to the base branch and pull.",
+  // plan
+  "plan-create": "Plan a feature that needs several specs and PRs: scout the code, ask what it cannot answer, compare options, challenge hard-to-reverse decisions, write phases of one-PR tasks and review the plan. Stops at an approved plan under .marvin/plan/; starts no work.",
+  "plan-status": "Show every implementation plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready to start. Derived from the board and the spec corpus, never updated by hand.",
+  "plan-retro": "Close a finished phase or plan: compare the approved plan with what shipped, name the stage that should have caught each surprise, write process lessons that the next plan recalls, and keep changes to marvin itself as proposals in the report.",
+  "plan-next": "Take the next ready task of an approved plan into the task pipeline: ensure a board card, build a self-contained plan brief with the criteria it owns and the decisions it inherits, hand it to task-start (or the autopilot), then link the spec and PR back.",
   // task
   "task-start": "Phase 1 of the task pipeline \u2014 a structured dialogue that produces an immutable, testable spec under .marvin/task/.",
   "task-implement": "Execute a ready spec interactively in the current session, then auto-chain into verify and deliver.",
@@ -33689,6 +33867,11 @@ var COMMAND_EXAMPLES = {
   "pr-review": "/marvin:pr-review 42",
   "pr-resolve": "/marvin:pr-resolve 42",
   "pr-merge": "/marvin:pr-merge 42",
+  // plan
+  "plan-create": "/marvin:plan-create export reports to PDF",
+  "plan-status": "/marvin:plan-status pdf-export",
+  "plan-next": "/marvin:plan-next pdf-export autopilot",
+  "plan-retro": "/marvin:plan-retro pdf-export P1",
   // task
   "task-start": "/marvin:task-start add pagination",
   "task-summary": "/marvin:task-summary add-pagination",
@@ -33851,6 +34034,27 @@ var COMMAND_PROMPTS = {
     "marvin, merge this PR",
     "marvin, merge PR 42 and sync the base",
     "marvin, land the pull request"
+  ],
+  // plan
+  "plan-create": [
+    "marvin, plan this feature before we build it",
+    "marvin, make an implementation plan for the billing rewrite",
+    "marvin, break this epic into phases"
+  ],
+  "plan-status": [
+    "marvin, where does the plan stand",
+    "marvin, show the progress of the pdf-export plan",
+    "marvin, which plan tasks are ready"
+  ],
+  "plan-next": [
+    "marvin, start the next task from the plan",
+    "marvin, continue the plan",
+    "marvin, take the next phase of the pdf-export plan"
+  ],
+  "plan-retro": [
+    "marvin, run a retro on the plan",
+    "marvin, close phase 1 of the pdf-export plan",
+    "marvin, what did the plan get wrong"
   ],
   // task
   "task-start": [
@@ -34104,13 +34308,13 @@ function collectServers(path, allowFlat, names, disabled) {
 // src/tools/help.ts
 var HelpInput = external_exports.object({
   section: external_exports.string().optional().describe(
-    "Filter the command reference to one group: core, adr, pr, task, sec, refactor, track."
+    "Filter the command reference to one group: core, adr, pr, plan, task, sec, refactor, audit, hunt, track."
   )
 });
 function buildHelpTool(env2, version2, packRoot2) {
   return defineTool({
     name: "help",
-    description: 'Marvin welcome banner + dashboard: project summary (project, git branch, task board, artifacts), the configured MCP servers, the command groups, and the full per-command reference. Answers "what\'s on the board?" / "marvin help". Pass `section` to focus the reference on one group (core/adr/pr/task/sec/refactor/audit/track).',
+    description: 'Marvin welcome banner + dashboard: project summary (project, git branch, task board, artifacts), the configured MCP servers, the command groups, and the full per-command reference. Answers "what\'s on the board?" / "marvin help". Pass `section` to focus the reference on one group (core/adr/pr/plan/task/sec/refactor/audit/hunt/track).',
     inputSchema: HelpInput,
     // Bind the help `ui://` widget for MCP Apps hosts (ADR-0024). A plain object
     // literal — no ext-apps import — so tsup never bundles the SDK into
@@ -34391,15 +34595,15 @@ function pruneCandidates(memoryDir, now = /* @__PURE__ */ new Date()) {
   const all = readAllLessons(memoryDir);
   const cutoff = new Date(now.getTime() - STALE_AFTER_DAYS2 * 24 * 60 * 60 * 1e3).toISOString().slice(0, 10);
   const stale = all.filter((l) => l.created !== "" && l.created < cutoff);
-  const duplicates = [];
+  const duplicates2 = [];
   for (let i = 0; i < all.length; i += 1) {
     for (let j = i + 1; j < all.length; j += 1) {
       if (titleSimilarity(all[i].title, all[j].title) >= NEAR_DUPLICATE_THRESHOLD) {
-        duplicates.push([all[i], all[j]]);
+        duplicates2.push([all[i], all[j]]);
       }
     }
   }
-  return { stale, duplicates };
+  return { stale, duplicates: duplicates2 };
 }
 function deleteLesson(memoryDir, slug) {
   const lesson = readAllLessons(memoryDir).find((l) => l.slug === slug);
@@ -34465,6 +34669,8 @@ var MetricEventShape = external_exports.object({
   verdict: external_exports.string().min(1).optional(),
   blockers: external_exports.number().int().nonnegative().optional(),
   warnings: external_exports.number().int().nonnegative().optional(),
+  missed: external_exports.number().int().nonnegative().optional(),
+  introduced: external_exports.number().int().nonnegative().optional(),
   gate: external_exports.enum(METRIC_GATES).optional(),
   call: external_exports.number().int().positive().optional()
 });
@@ -34487,6 +34693,23 @@ var MetricEventSchema = MetricEventShape.superRefine((value, ctx) => {
         message: `a critic-verdict records a terminal verdict: ${TERMINAL_VERDICTS.join(" | ")}`
       });
     }
+  }
+  for (const field of ["missed", "introduced"]) {
+    if (value[field] !== void 0 && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} is recorded on a critic-verdict of a re-dispatch (pass >= 2)`
+      });
+    }
+  }
+  const late2 = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (value.blockers !== void 0 && late2 > value.blockers) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: `missed + introduced (${late2}) cannot exceed blockers (${value.blockers})`
+    });
   }
   if (value.kind === "gate-call" && value.verdict !== void 0) {
     if (!DOR_VERDICTS.includes(value.verdict)) {
@@ -35059,11 +35282,2005 @@ function fmtUnit(value, unit) {
   }
 }
 
+// src/lib/plan-graph.ts
+function allTasks(graph) {
+  const out = [];
+  graph.phases.forEach((phase, index) => {
+    for (const task of phase.tasks) out.push({ task, phase, index });
+  });
+  return out;
+}
+function duplicates(ids) {
+  const seen = /* @__PURE__ */ new Set();
+  const dup = /* @__PURE__ */ new Set();
+  for (const id of ids) (seen.has(id) ? dup : seen).add(id);
+  return [...dup];
+}
+function validatePlan(graph) {
+  const issues = [];
+  const add = (code2, message) => issues.push({ code: code2, message });
+  const tasks = allTasks(graph);
+  if (graph.requirements.length === 0) add("no-requirements", "the plan has no requirements");
+  if (graph.phases.length === 0) add("no-phases", "the plan has no phases");
+  const groups = [
+    ["requirement", graph.requirements.map((r) => r.id)],
+    ["criterion", graph.criteria.map((c) => c.id)],
+    ["phase", graph.phases.map((p) => p.id)],
+    ["task", tasks.map((t) => t.task.id)]
+  ];
+  for (const [kind, ids] of groups) {
+    for (const id of duplicates(ids)) add("duplicate-id", `${kind} ${id} is defined twice`);
+  }
+  const reqIds = new Set(graph.requirements.map((r) => r.id));
+  const acIds = new Set(graph.criteria.map((c) => c.id));
+  const taskPhase = new Map(tasks.map((t) => [t.task.id, t.index]));
+  for (const c of graph.criteria) {
+    for (const r of c.covers) {
+      if (!reqIds.has(r)) add("unknown-ref", `${c.id} covers ${r}, which is not a requirement`);
+    }
+  }
+  for (const p of graph.phases) {
+    for (const ac of p.exit) {
+      if (!acIds.has(ac)) add("unknown-ref", `${p.id} exit cites ${ac}, which is not a criterion`);
+    }
+  }
+  for (const { task, phase } of tasks) {
+    if (!task.id.startsWith(`${phase.id}.`)) {
+      add(
+        "task-phase-mismatch",
+        `${task.id} sits in ${phase.id}; its id must start with ${phase.id}.`
+      );
+    }
+    for (const ac of task.delivers) {
+      if (!acIds.has(ac)) add("unknown-ref", `${task.id} delivers ${ac}, which is not a criterion`);
+    }
+    for (const r of task.serves) {
+      if (!reqIds.has(r)) add("unknown-ref", `${task.id} serves ${r}, which is not a requirement`);
+    }
+    for (const d of task.depends_on) {
+      if (!taskPhase.has(d)) add("unknown-ref", `${task.id} depends on ${d}, which is not a task`);
+    }
+  }
+  const covered = new Set(graph.criteria.flatMap((c) => c.covers));
+  for (const r of graph.requirements) {
+    if (r.id.startsWith("FR-") && !covered.has(r.id)) {
+      add("requirement-without-criterion", `${r.id} has no acceptance criterion`);
+    }
+  }
+  const delivered = /* @__PURE__ */ new Map();
+  for (const { task, index } of tasks) {
+    for (const ac of task.delivers) delivered.set(ac, [...delivered.get(ac) ?? [], index]);
+  }
+  for (const c of graph.criteria) {
+    if (!delivered.has(c.id)) add("criterion-undelivered", `${c.id} is delivered by no task`);
+  }
+  const dependedOn = new Set(tasks.flatMap((t) => t.task.depends_on));
+  for (const { task } of tasks) {
+    if (task.serves.length === 0 && !dependedOn.has(task.id)) {
+      add("task-without-requirement", `${task.id} serves no requirement and no task depends on it`);
+    }
+  }
+  graph.phases.forEach((p, index) => {
+    if (p.tasks.length === 0) add("phase-empty", `${p.id} has no tasks`);
+    if (p.exit.length === 0) add("phase-without-exit", `${p.id} cites no criterion in its exit`);
+    for (const ac of p.exit) {
+      const at = delivered.get(ac);
+      if (at && Math.min(...at) > index) {
+        add("exit-delivered-later", `${p.id} exit cites ${ac}, which only a later phase delivers`);
+      }
+    }
+  });
+  for (const { task, index } of tasks) {
+    for (const d of task.depends_on) {
+      const at = taskPhase.get(d);
+      if (at !== void 0 && at > index) {
+        add("forward-dependency", `${task.id} depends on ${d}, which is in a later phase`);
+      }
+    }
+  }
+  for (const cycle of dependencyCycles(tasks.map((t) => t.task))) {
+    add("dependency-cycle", `dependency cycle: ${cycle.join(" -> ")}`);
+  }
+  return issues;
+}
+function dependencyCycles(tasks) {
+  const deps = new Map(tasks.map((t) => [t.id, t.depends_on]));
+  const state = /* @__PURE__ */ new Map();
+  const cycles = [];
+  const stack = [];
+  const visit = (id) => {
+    state.set(id, "open");
+    stack.push(id);
+    for (const d of deps.get(id) ?? []) {
+      if (!deps.has(d)) continue;
+      const s = state.get(d);
+      if (s === "open") cycles.push([...stack.slice(stack.indexOf(d)), d]);
+      else if (s === void 0) visit(d);
+    }
+    stack.pop();
+    state.set(id, "closed");
+  };
+  for (const t of tasks) if (!state.has(t.id)) visit(t.id);
+  return cycles;
+}
+function significantChanges(before, after) {
+  const reasons = [];
+  const diff = (kind, a, b) => {
+    const left = new Map(a.map((x) => [x.id, JSON.stringify(x)]));
+    const right = new Map(b.map((x) => [x.id, JSON.stringify(x)]));
+    for (const [id, v] of left) {
+      if (!right.has(id)) reasons.push(`${kind} ${id} removed`);
+      else if (right.get(id) !== v) reasons.push(`${kind} ${id} changed`);
+    }
+    for (const id of right.keys()) if (!left.has(id)) reasons.push(`${kind} ${id} added`);
+  };
+  diff("requirement", before.requirements, after.requirements);
+  diff("criterion", before.criteria, after.criteria);
+  const kept = new Set(allTasks(after).map((t) => t.task.id));
+  for (const { task } of allTasks(before)) {
+    const linked = task.links.card || task.links.spec || task.links.pr;
+    if (linked && !kept.has(task.id))
+      reasons.push(`task ${task.id} removed though work on it started`);
+  }
+  return reasons;
+}
+function keepLinks(before, after) {
+  const old = new Map(allTasks(before).map((t) => [t.task.id, t.task.links]));
+  return {
+    ...after,
+    phases: after.phases.map((p) => ({
+      ...p,
+      tasks: p.tasks.map((t) => ({ ...t, links: { ...old.get(t.id) ?? {}, ...t.links } }))
+    }))
+  };
+}
+function bumpMinor(version2) {
+  const [major, minor] = version2.split(".").map(Number);
+  return `${major}.${(minor ?? 0) + 1}`;
+}
+function ownState(facts) {
+  if (facts.specStatus === "shipped" || facts.cardRole === "done") return "done";
+  if (facts.cardRole === "blocked") return "blocked";
+  if (facts.cardRole === "wip" || facts.cardRole === "review") return "active";
+  if (facts.specStatus && facts.specStatus !== "superseded") return "active";
+  return null;
+}
+function deriveProgress(plan, factsFor) {
+  const entries = allTasks(plan);
+  const own = new Map(entries.map(({ task }) => [task.id, { task, facts: factsFor(task) }]));
+  const isDone = (id) => {
+    const e = own.get(id);
+    return e ? ownState(e.facts) === "done" : false;
+  };
+  const tasks = entries.map(({ task, phase }) => {
+    const { facts } = own.get(task.id);
+    const waiting = task.depends_on.filter((d) => !isDone(d));
+    const mine = ownState(facts);
+    let state;
+    if (mine) state = mine;
+    else if (plan.status === "draft") state = "draft";
+    else state = waiting.length === 0 ? "ready" : "waiting";
+    return {
+      id: task.id,
+      title: task.title,
+      phase: phase.id,
+      state,
+      depends_on: task.depends_on,
+      waiting_on: state === "waiting" || state === "draft" ? waiting : [],
+      links: task.links,
+      card_role: facts.cardRole,
+      spec_status: facts.specStatus
+    };
+  });
+  const phases = plan.phases.map((p) => {
+    const mine = tasks.filter((t) => t.phase === p.id);
+    const done = mine.filter((t) => t.state === "done").length;
+    const started = mine.some(
+      (t) => t.state === "active" || t.state === "done" || t.state === "blocked"
+    );
+    return {
+      id: p.id,
+      name: p.name,
+      state: mine.length > 0 && done === mine.length ? "done" : started ? "active" : "pending",
+      done,
+      total: mine.length
+    };
+  });
+  const allDone = tasks.length > 0 && tasks.every((t) => t.state === "done");
+  const anyStarted = tasks.some(
+    (t) => t.state === "active" || t.state === "done" || t.state === "blocked"
+  );
+  return {
+    slug: plan.slug,
+    title: plan.title,
+    status: plan.status,
+    version: plan.version,
+    stage: plan.status === "draft" ? "draft" : allDone ? "done" : anyStarted ? "in-progress" : "approved",
+    phases,
+    tasks,
+    ready: tasks.filter((t) => t.state === "ready").map((t) => t.id)
+  };
+}
+function renderProgress(p) {
+  const lines = [
+    `# Plan ${p.slug} \u2014 ${p.title}`,
+    "",
+    `Status: ${p.status} \xB7 version ${p.version} \xB7 stage: ${p.stage}`,
+    "",
+    "| Phase | State | Tasks done |",
+    "|---|---|---|",
+    ...p.phases.map((ph) => `| ${ph.id} \u2014 ${ph.name} | ${ph.state} | ${ph.done}/${ph.total} |`),
+    "",
+    "| Task | State | Card | Spec | PR | Waiting on |",
+    "|---|---|---|---|---|---|",
+    ...p.tasks.map(
+      (t) => `| ${t.id} \u2014 ${t.title} | ${t.state} | ${t.links.card ?? "\u2014"} | ${t.links.spec ?? "\u2014"} | ${t.links.pr ?? "\u2014"} | ${t.waiting_on.join(", ") || "\u2014"} |`
+    ),
+    "",
+    `Ready: ${p.ready.join(", ") || "none"}`
+  ];
+  return lines.join("\n");
+}
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/adr.js
+var AdrStatus = external_exports.enum(["proposed", "accepted", "deprecated", "superseded", "rejected"]);
+var AdrRecord = external_exports.object({
+  number: external_exports.number().int().positive(),
+  slug: external_exports.string().min(1),
+  title: external_exports.string().min(1),
+  status: AdrStatus,
+  /** `YYYY-MM-DD`; null when the record carries no parseable date. */
+  date: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
+  /** Numbers of the records this one supersedes (paired links, ADR-0027). */
+  supersedes: external_exports.array(external_exports.number().int().positive()),
+  /** Numbers of the records that supersede this one. */
+  superseded_by: external_exports.array(external_exports.number().int().positive()),
+  path: external_exports.string().min(1)
+});
+var AdrMalformed = external_exports.object({
+  filename: external_exports.string().min(1),
+  /** Filename number when the `NNNN-` prefix was still parseable. */
+  number: external_exports.number().int().positive().nullable(),
+  reason: external_exports.string().min(1)
+});
+external_exports.object({
+  dir: external_exports.string().min(1),
+  records: external_exports.array(AdrRecord),
+  counts: external_exports.record(AdrStatus, external_exports.number().int().nonnegative()),
+  malformed: external_exports.array(AdrMalformed)
+});
+var AdrAuditKind = external_exports.enum([
+  "malformed",
+  "invalid-status",
+  "duplicate-number",
+  "numbering-hole",
+  "dangling-reference",
+  "broken-supersede-pair",
+  "placeholder-residue",
+  "stale-index"
+]);
+var AdrAuditFinding = external_exports.object({
+  kind: AdrAuditKind,
+  /** Errors fail the audit; warnings inform without failing it. */
+  severity: external_exports.enum(["error", "warning"]),
+  message: external_exports.string().min(1),
+  /** Record number the finding points at; null for corpus-level findings. */
+  number: external_exports.number().int().positive().nullable(),
+  path: external_exports.string().nullable()
+});
+external_exports.object({
+  dir: external_exports.string().min(1),
+  /** Parsed records + malformed files = every corpus file the audit saw. */
+  checked: external_exports.number().int().nonnegative(),
+  findings: external_exports.array(AdrAuditFinding),
+  /** True when no error-severity finding exists. */
+  ok: external_exports.boolean()
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/spec-audit.js
+var SpecAuditKind = external_exports.enum([
+  "malformed",
+  "invalid-status",
+  "duplicate-number",
+  "numbering-hole",
+  "slug-collision",
+  "dangling-depends-on",
+  "missing-seal"
+]);
+var SpecAuditFinding = external_exports.object({
+  kind: SpecAuditKind,
+  /** Errors fail the audit; warnings inform without failing it. */
+  severity: external_exports.enum(["error", "warning"]),
+  message: external_exports.string().min(1),
+  /** The spec the finding points at; null for corpus-level findings. */
+  slug: external_exports.string().nullable(),
+  /** Ordering prefix; null for a corpus-level finding or a legacy unnumbered spec. */
+  number: external_exports.number().int().nonnegative().nullable(),
+  path: external_exports.string().nullable()
+});
+external_exports.object({
+  /** Project-root-relative resolved spec directory. */
+  dir: external_exports.string().min(1),
+  /** Parsed records + unreadable files = every corpus file the audit saw. */
+  checked: external_exports.number().int().nonnegative(),
+  findings: external_exports.array(SpecAuditFinding),
+  /** True when no error-severity finding exists. */
+  ok: external_exports.boolean()
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/links.js
+var LinkKind = external_exports.enum(["pr", "tracker", "adr", "spec", "branch", "commit", "external"]);
+var LinkRef = external_exports.object({
+  kind: LinkKind,
+  label: external_exports.string().min(1),
+  url: external_exports.string().url().optional(),
+  ref: external_exports.string().optional()
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/task.js
+var TaskType2 = external_exports.enum(["bug", "feature", "chore", "spike"]);
+var StatusRole2 = external_exports.enum(["todo", "wip", "review", "done", "blocked"]);
+var TaskStatusRef = external_exports.object({
+  key: external_exports.string().min(1),
+  role: StatusRole2
+});
+var TrackerId2 = external_exports.string().regex(/^[A-Z]+-\d+$/, "expected SHORT-123 format");
+var PrState = external_exports.enum(["open", "merged", "closed"]);
+var PrRef = external_exports.object({
+  url: external_exports.string().url(),
+  number: external_exports.number().int().positive().optional(),
+  state: PrState.optional()
+});
+var TaskCard = external_exports.object({
+  id: external_exports.string().regex(/^\d{3}$/, "zero-padded 3-digit id"),
+  type: TaskType2,
+  status: TaskStatusRef,
+  title: external_exports.string().min(1),
+  branch: external_exports.string(),
+  tracker_id: TrackerId2.optional(),
+  /** Derived from `tracker_id` + config template; `null` when unconfigured. */
+  tracker_url: external_exports.string().url().nullable(),
+  /** Stored field written by the `task` tool's `link-pr` action (ADR-0025).
+   *  `null` when no PR exists yet; never live-resolved. */
+  pr: PrRef.nullable(),
+  /** Slug of the pipeline spec backing this task, when one exists. */
+  spec_slug: external_exports.string().optional(),
+  created: external_exports.string().datetime(),
+  updated: external_exports.string().datetime()
+});
+TaskCard.extend({
+  body_markdown: external_exports.string()
+});
+external_exports.object({
+  tasks: external_exports.array(TaskCard),
+  counts: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()),
+  role_counts: external_exports.record(StatusRole2, external_exports.number().int().nonnegative())
+});
+external_exports.object({
+  tasks: external_exports.array(TaskCard)
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/summary.js
+var OracleKind = external_exports.enum(["test", "command", "prose-review"]);
+var AcOutcome = external_exports.object({
+  id: external_exports.string().regex(/^AC\d+$/i, "criterion id like AC1"),
+  statement: external_exports.string().min(1),
+  oracle_kind: OracleKind,
+  oracle_ref: external_exports.string().optional(),
+  outcome: external_exports.enum(["pass", "fail", "unknown"])
+});
+var GateName = external_exports.enum(["test", "lint", "typecheck", "build"]);
+var GateOutcome = external_exports.object({
+  name: GateName,
+  status: external_exports.enum(["pass", "fail", "skip"]),
+  detail: external_exports.string().optional()
+});
+var CommitRef = external_exports.object({ sha: external_exports.string(), subject: external_exports.string() });
+var LessonRef = external_exports.object({ id: external_exports.string(), title: external_exports.string() });
+external_exports.object({
+  slug: external_exports.string(),
+  title: external_exports.string(),
+  status: external_exports.string(),
+  acceptance: external_exports.array(AcOutcome),
+  gates: external_exports.array(GateOutcome),
+  commits: external_exports.array(CommitRef),
+  lessons: external_exports.array(LessonRef),
+  links: external_exports.array(LinkRef)
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/handoff.js
+var HandoffCard = external_exports.object({
+  id: external_exports.string().regex(/^\d{3}$/, "zero-padded 3-digit id"),
+  slug: external_exports.string(),
+  objective: external_exports.string().min(1),
+  branch: external_exports.string(),
+  base: external_exports.string().optional(),
+  pr_url: external_exports.string().url().nullable(),
+  spec_slug: external_exports.string().optional(),
+  created: external_exports.string().datetime()
+});
+var HandoffDetail = HandoffCard.extend({
+  continue_prompt: external_exports.string(),
+  body_markdown: external_exports.string()
+});
+external_exports.object({
+  handoffs: external_exports.array(HandoffCard)
+});
+external_exports.object({
+  handoffs: external_exports.array(HandoffDetail)
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/lessons.js
+var LessonsStats = external_exports.object({
+  total: external_exports.number().int().nonnegative(),
+  by_type: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()),
+  by_tag: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative())
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/audit.js
+var Severity2 = external_exports.enum(["critical", "high", "medium", "low", "info"]);
+var AuditKind2 = external_exports.enum([
+  "scan",
+  "secrets",
+  "deps",
+  "iac",
+  "ci",
+  "threat-model",
+  "compliance",
+  "pentest",
+  "gate",
+  "fix"
+]);
+var Finding = external_exports.object({
+  id: external_exports.string(),
+  severity: Severity2,
+  title: external_exports.string().min(1),
+  /** Taxonomy ref, e.g. `OWASP A01:2025` or `CWE-89`. */
+  category: external_exports.string(),
+  file: external_exports.string().optional(),
+  line: external_exports.number().int().positive().optional(),
+  evidence: external_exports.string().optional(),
+  remediation: external_exports.string().optional(),
+  links: external_exports.array(LinkRef).optional()
+});
+var AuditReport = external_exports.object({
+  kind: AuditKind2,
+  scanned_at: external_exports.string().datetime(),
+  target: external_exports.string().optional(),
+  summary: external_exports.record(Severity2, external_exports.number().int().nonnegative()),
+  findings: external_exports.array(Finding)
+});
+external_exports.object({
+  reports: external_exports.array(AuditReport)
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/refactor.js
+var RefactorEffort = external_exports.enum(["trivial", "small", "medium", "large"]);
+var RefactorEvidence = external_exports.object({
+  file: external_exports.string().min(1),
+  line: external_exports.number().int().positive().optional(),
+  /** The measurable signal or short note tied to this location (e.g. "changed 47× in 12 mo"). */
+  note: external_exports.string().optional()
+});
+external_exports.object({
+  /** Register id, report-scoped (`F1`, `F2`, …). */
+  id: external_exports.string().regex(/^F\d+$/, "register id like F1"),
+  title: external_exports.string().min(1),
+  severity: Severity2,
+  effort: RefactorEffort,
+  /** Every finding is evidenced — at least one location. */
+  evidence: external_exports.array(RefactorEvidence).min(1),
+  /** Suggested refactoring direction, one or two lines. */
+  direction: external_exports.string().min(1),
+  /** Source report path relative to the project root, e.g. `.marvin/refactor/001-audit-core.md`. */
+  source_report: external_exports.string().min(1)
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/report.js
+var ReportGroup = external_exports.enum(["security", "refactor", "task", "handoff", "critique"]);
+var ReportBodyKind = external_exports.enum(["findings", "checks", "document"]);
+var ReportEffort = external_exports.enum(["S", "M", "L"]);
+var TriageState2 = external_exports.enum(["new", "persisting", "regressed"]);
+var ReportFinding = Finding.extend({
+  category: external_exports.string().optional(),
+  effort: ReportEffort.optional(),
+  /** Suggested refactoring direction (refactor registers). */
+  direction: external_exports.string().optional(),
+  /** Ready-to-run continuation command, supplied by the tool as data. */
+  fixCommand: external_exports.string().optional(),
+  /**
+   * Server-computed identity — sha256 over kind, path, category and title slug,
+   * first 16 hex chars. Deliberately excludes the line number: folding it in
+   * would make every finding below an unrelated insertion look new.
+   */
+  fingerprint: external_exports.string(),
+  /** Filled by the reconciliation pass only — absent means "not reconciled". */
+  firstSeen: external_exports.string().datetime().optional(),
+  /** Filled by the reconciliation pass only — absent means "not reconciled". */
+  state: TriageState2.optional()
+});
+var FindingsBody = external_exports.object({
+  findings: external_exports.array(ReportFinding),
+  /** How many further findings the source file holds beyond this list. */
+  truncated: external_exports.number().int().nonnegative().optional()
+});
+var ReportCheckStatus = external_exports.enum(["pass", "fail", "pending"]);
+var ChecksBody = external_exports.object({
+  checks: external_exports.array(external_exports.object({
+    name: external_exports.string().min(1),
+    status: ReportCheckStatus,
+    note: external_exports.string().optional()
+  }))
+});
+var DocumentBody = external_exports.object({
+  markdown: external_exports.string()
+});
+var ReportBody = external_exports.union([FindingsBody, ChecksBody, DocumentBody]);
+var FindingsSummary = external_exports.object({
+  kind: external_exports.literal("findings"),
+  counts: external_exports.object({
+    critical: external_exports.number().int().nonnegative(),
+    high: external_exports.number().int().nonnegative(),
+    medium: external_exports.number().int().nonnegative(),
+    low: external_exports.number().int().nonnegative()
+  })
+});
+var ChecksSummary = external_exports.object({
+  kind: external_exports.literal("checks"),
+  done: external_exports.number().int().nonnegative(),
+  total: external_exports.number().int().nonnegative(),
+  failed: external_exports.number().int().nonnegative()
+});
+var DocumentSummary = external_exports.object({
+  kind: external_exports.literal("document"),
+  tag: external_exports.string().min(1)
+});
+var ReportSummary = external_exports.discriminatedUnion("kind", [
+  FindingsSummary,
+  ChecksSummary,
+  DocumentSummary
+]);
+var ReportEnvelope = external_exports.object({
+  /** Stable key — the project-relative path, e.g. `.marvin/security/scan-report.md`. */
+  id: external_exports.string().min(1),
+  group: ReportGroup,
+  kind: ReportBodyKind,
+  title: external_exports.string().min(1),
+  /** Project-relative source file path. */
+  path: external_exports.string().min(1),
+  /** Producing command, e.g. `sec-scan`. */
+  generatedBy: external_exports.string().min(1),
+  /** ISO timestamp — the source file's mtime. */
+  generatedAt: external_exports.string().datetime(),
+  /** Server-computed freshness verdict (the widget renders, never decides). */
+  stale: external_exports.boolean(),
+  summary: ReportSummary,
+  body: ReportBody,
+  links: external_exports.array(LinkRef).default([]),
+  /** Ready-to-run regeneration command, e.g. `/marvin:sec-scan`. */
+  rerunCommand: external_exports.string().optional()
+});
+external_exports.object({
+  reports: external_exports.array(ReportEnvelope),
+  /** Deep-link: envelope id to pre-select in the widget. */
+  selected: external_exports.string().optional()
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/help.js
+var HelpServer = external_exports.object({
+  name: external_exports.string().min(1),
+  enabled: external_exports.boolean()
+});
+var HelpStatus = external_exports.object({
+  key: external_exports.string().min(1),
+  role: StatusRole2,
+  count: external_exports.number().int().nonnegative()
+});
+var HelpGroup = external_exports.object({
+  group: external_exports.string().min(1),
+  blurb: external_exports.string()
+});
+var HelpCommand = external_exports.object({
+  group: external_exports.string().min(1),
+  name: external_exports.string().min(1),
+  blurb: external_exports.string(),
+  description: external_exports.string(),
+  example: external_exports.string().optional(),
+  phrases: external_exports.array(external_exports.string()),
+  human: external_exports.boolean()
+});
+external_exports.object({
+  version: external_exports.string(),
+  slogan: external_exports.string(),
+  project: external_exports.string(),
+  git: external_exports.object({
+    branch: external_exports.string().nullable(),
+    base_branch: external_exports.string(),
+    has_git: external_exports.boolean(),
+    has_gh: external_exports.boolean()
+  }),
+  statuses: external_exports.array(HelpStatus),
+  artifacts: external_exports.object({
+    specs: external_exports.number().int().nonnegative(),
+    handoffs: external_exports.number().int().nonnegative(),
+    audits: external_exports.number().int().nonnegative(),
+    lessons: external_exports.number().int().nonnegative()
+  }),
+  servers: external_exports.array(HelpServer),
+  groups: external_exports.array(HelpGroup),
+  commands: external_exports.array(HelpCommand)
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/critique.js
+external_exports.enum([
+  "PASS",
+  "PASS WITH WARNINGS",
+  "BLOCK",
+  "NEEDS_CONTEXT",
+  "UNABLE"
+]);
+var TerminalVerdict = external_exports.enum(["PASS", "PASS WITH WARNINGS", "BLOCK", "UNABLE"]);
+var AxisVerdict = external_exports.object({
+  verdict: TerminalVerdict,
+  blockers: external_exports.number().int().nonnegative(),
+  warnings: external_exports.number().int().nonnegative()
+});
+var CritiqueCritic = external_exports.enum(["marvin-tm-spec-critic", "marvin-tm-diff-critic"]);
+var CritiqueInability = external_exports.object({
+  blocker: external_exports.string().min(1),
+  attempted: external_exports.string().min(1),
+  recommendation: external_exports.string().min(1)
+});
+var CoverageResult = external_exports.enum(["clean", "findings", "n/a"]);
+var CoverageRow = external_exports.object({
+  category: external_exports.string().min(1),
+  result: CoverageResult
+});
+var CritiqueLedger = external_exports.object({
+  fixed: external_exports.number().int().nonnegative(),
+  still_open: external_exports.number().int().nonnegative(),
+  regressed: external_exports.number().int().nonnegative()
+});
+external_exports.object({
+  critic: CritiqueCritic,
+  /** The spec slug this critique belongs to — non-empty, always. */
+  subject: external_exports.string().min(1).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "subject must be a spec slug"),
+  judged_at: external_exports.string().datetime(),
+  compliance: AxisVerdict,
+  quality: AxisVerdict,
+  inability: CritiqueInability.optional(),
+  /** The dispatch number this receipt records, 1-based (ADR-0062). */
+  pass: external_exports.number().int().positive().optional(),
+  /** One row per checklist category the critic owns (ADR-0062). */
+  coverage: external_exports.array(CoverageRow).min(1).optional(),
+  /** Re-dispatch only: the previous pass's findings, as this pass judged them. */
+  ledger: CritiqueLedger.optional(),
+  /**
+   * The git object id of what this pass judged: for the diff critic a tree of
+   * the whole working tree, untracked files included; for the spec critic the
+   * spec's blob. A re-dispatch diffs the previous receipt's snapshot against
+   * its own to find the delta, rather than trusting the caller's edit list.
+   */
+  snapshot: external_exports.string().regex(/^[0-9a-f]{40}(?:[0-9a-f]{24})?$/, "snapshot must be a git object id").optional(),
+  /**
+   * Re-dispatch only: blockers this pass raised on text the previous pass
+   * already read and the fix did not touch — what the earlier pass missed,
+   * including a previous warning raised to a blocker.
+   */
+  missed: external_exports.number().int().nonnegative().optional(),
+  /**
+   * Re-dispatch only: blockers in the fix's own lines, or in text that depends
+   * on them, that no earlier pass reported — what the fix introduced.
+   */
+  introduced: external_exports.number().int().nonnegative().optional()
+}).superRefine((value, ctx) => {
+  const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
+  if (unable && !value.inability) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["inability"],
+      message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)"
+    });
+  }
+  for (const field of ["ledger", "missed", "introduced"]) {
+    if (value[field] !== void 0 && (value.pass ?? 1) < 2) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} describes a re-dispatch and requires pass >= 2`
+      });
+    }
+  }
+  const blockers = value.compliance.blockers + value.quality.blockers;
+  const late2 = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (late2 > blockers) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: `missed + introduced (${late2}) cannot exceed the blockers the axes count (${blockers})`
+    });
+  }
+  if (value.coverage) {
+    const reported = blockers + value.compliance.warnings + value.quality.warnings > 0;
+    const rowed = value.coverage.some((row) => row.result === "findings");
+    if (reported !== rowed) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: ["coverage"],
+        message: reported ? "the axes count findings but no coverage row is `findings`" : "a coverage row is `findings` but the axes count no blocker or warning"
+      });
+    }
+  }
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/metrics.js
+var Slug = external_exports.string().min(1).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug must be kebab-case");
+var MetricEventKind = external_exports.enum([
+  "fix-round",
+  "spec-gap",
+  "open-item",
+  "critic-dispatch",
+  "critic-verdict",
+  "gate-call"
+]);
+var MetricEventSource = external_exports.enum([
+  "task-start",
+  "task-implement",
+  "task-deliver",
+  "marvin-tm-executor"
+]);
+var FixLoop = external_exports.enum(["verify-gate", "critic", "red-green"]);
+var OpenItemClassification = external_exports.enum(["deferred", "blocked"]);
+var DorVerdict = external_exports.enum(["PASS", "PASS WITH WARNINGS", "FAIL"]);
+var MetricGate = external_exports.enum(["dor"]);
+var MetricEventShape2 = external_exports.object({
+  slug: Slug,
+  source: MetricEventSource,
+  /** The writer's own step id — `"7F"`, `"8B"`, `"6F"`, `"fix-cycle"`, `"§3"`. */
+  step: external_exports.string().min(1),
+  kind: MetricEventKind,
+  /** The seal in force, when the writer knows one. */
+  contract_sha: external_exports.string().nullable().optional(),
+  /** ISO 8601, stamped by the tool. */
+  at: external_exports.string().datetime(),
+  /** One line, where the kind carries one. Never a credential, token or customer datum. */
+  detail: external_exports.string().min(1).optional(),
+  // fix-round
+  loop: FixLoop.optional(),
+  round: external_exports.number().int().positive().optional(),
+  // open-item
+  classification: OpenItemClassification.optional(),
+  // critic-dispatch / critic-verdict
+  critic: CritiqueCritic.optional(),
+  /** The dispatch number for this critic on this task; a NEEDS_CONTEXT re-dispatch reuses it. */
+  pass: external_exports.number().int().positive().optional(),
+  /** A `TerminalVerdict` on a `critic-verdict`, a `DorVerdict` on a `gate-call`. */
+  verdict: external_exports.string().min(1).optional(),
+  blockers: external_exports.number().int().nonnegative().optional(),
+  warnings: external_exports.number().int().nonnegative().optional(),
+  /**
+   * critic-verdict on a re-dispatch: blockers raised on lines the previous pass
+   * already read and the fix did not touch (ADR-0062).
+   */
+  missed: external_exports.number().int().nonnegative().optional(),
+  /** critic-verdict on a re-dispatch: blockers the fix itself introduced (ADR-0062). */
+  introduced: external_exports.number().int().nonnegative().optional(),
+  // gate-call
+  gate: MetricGate.optional(),
+  /** The call number for this gate on this task, incremented per re-run. */
+  call: external_exports.number().int().positive().optional()
+});
+var REQUIRED_EVENT_FIELDS2 = {
+  "fix-round": ["loop", "round"],
+  "spec-gap": ["detail"],
+  "open-item": ["classification", "detail"],
+  "critic-dispatch": ["critic", "pass"],
+  "critic-verdict": ["critic", "pass", "verdict", "blockers", "warnings"],
+  "gate-call": ["gate", "call", "verdict"]
+};
+MetricEventShape2.superRefine((value, ctx) => {
+  for (const field of REQUIRED_EVENT_FIELDS2[value.kind]) {
+    if (value[field] === void 0 || value[field] === null) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `a ${value.kind} event requires ${field}`
+      });
+    }
+  }
+  if (value.kind === "critic-verdict" && value.verdict !== void 0) {
+    if (!TerminalVerdict.safeParse(value.verdict).success) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: ["verdict"],
+        message: `a critic-verdict records a terminal verdict: ${TerminalVerdict.options.join(" | ")}`
+      });
+    }
+  }
+  for (const field of ["missed", "introduced"]) {
+    if (value[field] !== void 0 && (value.kind !== "critic-verdict" || (value.pass ?? 1) < 2)) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: [field],
+        message: `${field} is recorded on a critic-verdict of a re-dispatch (pass >= 2)`
+      });
+    }
+  }
+  const late2 = (value.missed ?? 0) + (value.introduced ?? 0);
+  if (value.blockers !== void 0 && late2 > value.blockers) {
+    ctx.addIssue({
+      code: external_exports.ZodIssueCode.custom,
+      path: ["missed"],
+      message: `missed + introduced (${late2}) cannot exceed blockers (${value.blockers})`
+    });
+  }
+  if (value.kind === "gate-call" && value.verdict !== void 0) {
+    if (!DorVerdict.safeParse(value.verdict).success) {
+      ctx.addIssue({
+        code: external_exports.ZodIssueCode.custom,
+        path: ["verdict"],
+        message: `a gate-call records the gate's verdict: ${DorVerdict.options.join(" | ")}`
+      });
+    }
+  }
+});
+var SourcePresence = external_exports.enum(["present", "absent"]);
+var MetricsSources = external_exports.object({
+  spec: SourcePresence,
+  progress: SourcePresence,
+  oracles: SourcePresence,
+  verify_journal: SourcePresence,
+  verify_result: SourcePresence,
+  critique: SourcePresence,
+  events: SourcePresence,
+  git: SourcePresence
+});
+var NullableMs = external_exports.number().nullable();
+var NullableInt = external_exports.number().int().nullable();
+var CriticDispatchMs = external_exports.object({
+  critic: CritiqueCritic,
+  pass: external_exports.number().int().positive(),
+  ms: external_exports.number()
+});
+var TaskMetricsTime = external_exports.object({
+  /** T1 — step 1.5 to the last task-start step. */
+  intake_ms: NullableMs,
+  /** T2 — step 2.5 to the last recorded criterion. */
+  implement_ms: NullableMs,
+  /** T3 — the last recorded criterion to the first green full verification run. */
+  first_green_ms: NullableMs,
+  /** T4 — T1 + T2 + T3, null when any addend is null. */
+  active_ms: NullableMs,
+  /** T5 — wallClockMs / sumOfGatesMs of the final run. */
+  gate_efficiency: external_exports.number().nullable(),
+  /** T6 — each criterion's latest oracle run at the current seal. */
+  oracle_ms: external_exports.array(external_exports.object({ criterion: external_exports.string().min(1), ms: external_exports.number() })),
+  /** T7 — each gate of the final run. */
+  gate_ms: external_exports.array(external_exports.object({ gate: external_exports.string().min(1), ms: external_exports.number() })),
+  /** T8 — inside critic dispatches, per (critic, pass) pair and in total. */
+  critic_ms: external_exports.object({ total: NullableMs, dispatches: external_exports.array(CriticDispatchMs) })
+});
+var OracleStrength = external_exports.object({
+  criteria: external_exports.number().int().nonnegative(),
+  executable: external_exports.number().int().nonnegative(),
+  share: external_exports.number()
+});
+var RedGreenCompleteness = external_exports.object({
+  criteria: external_exports.number().int().nonnegative(),
+  proven: external_exports.number().int().nonnegative(),
+  share: external_exports.number()
+});
+var CriticAxes = external_exports.object({ compliance: AxisVerdict, quality: AxisVerdict });
+var TaskMetricsQuality = external_exports.object({
+  /**
+   * Q1 — changed files against the base minus the contract's declared paths.
+   * `changed` counts every judged file, exempt ones included; `undeclared` is
+   * what remains after the declared and the exempt are removed.
+   */
+  scope_drift: external_exports.object({
+    declared: external_exports.number().int().nonnegative(),
+    changed: external_exports.number().int().nonnegative(),
+    undeclared: external_exports.array(external_exports.string().min(1)),
+    /**
+     * Changed files the contract did not declare that matched a
+     * `scope.exempt` pattern — by-products, removed from `undeclared`
+     * (ADR-0045). Null when the project configures no `scope.exempt`: the
+     * source is absent, so no count of zero is claimed. Missing on records
+     * rolled up before the field existed; a reader treats that as null.
+     */
+    exempt: external_exports.array(external_exports.string().min(1)).nullable().optional()
+  }).nullable(),
+  /** Q2 — criteria with an executable (test or command) oracle. */
+  oracle_strength: OracleStrength.nullable(),
+  /** Q3 — bugfix only: criteria with a red→green pair at the current seal. */
+  red_green: RedGreenCompleteness.nullable(),
+  /** Q4 — gates recorded `not-run` in the final run. */
+  not_run: external_exports.object({
+    gates: external_exports.number().int().nonnegative(),
+    not_run: external_exports.number().int().nonnegative(),
+    share: external_exports.number()
+  }).nullable(),
+  /** Q5 — ALLOW decisions taken over stale evidence through `allowStale`. */
+  freshness_waivers: NullableInt,
+  /** Q6 — both axes of each critic's newest receipt. */
+  critics: external_exports.object({ spec: CriticAxes.nullable(), diff: CriticAxes.nullable() }),
+  /** Q7 — SPEC GAPs recorded. */
+  spec_gaps: NullableInt,
+  /** Q8 — items left open at a loop's limit, by classification. */
+  open_items: external_exports.object({ deferred: external_exports.number().int().nonnegative(), blocked: external_exports.number().int().nonnegative() }).nullable(),
+  /** Q9 — whether the DoR gate passed on its first call. */
+  dor_first_call: external_exports.boolean().nullable(),
+  /** Q10 — the resolution rung of each criterion's latest oracle run; `unresolved` counts a null source. */
+  oracle_resolution: external_exports.object({
+    by_source: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()),
+    unresolved: external_exports.number().int().nonnegative()
+  }).nullable(),
+  /**
+   * Q13/Q14 — the spec's size at roll-up time (ADR-0046): UTF-8 bytes, words,
+   * and the budget `3 KB + 400 B per file + 500 B per criterion` its contract
+   * earns (null when the contract is unusable). Null when no spec was read.
+   * Missing on records rolled up before the field existed; a reader treats that
+   * as null.
+   */
+  spec_size: external_exports.object({
+    bytes: external_exports.number().int().nonnegative(),
+    words: external_exports.number().int().nonnegative(),
+    budget: external_exports.number().int().positive().nullable()
+  }).nullable().optional()
+});
+var TaskMetricsRework = external_exports.object({
+  /** R1 — distinct non-null seals recorded in the progress journal. */
+  seals: NullableInt,
+  /** R1 — `seals - 1`, floored at zero. */
+  reseals: NullableInt,
+  /** R2 — the highest pass number each critic reached. */
+  critic_passes: external_exports.object({ spec: NullableInt, diff: NullableInt }),
+  /** R3 — fix-cycle rounds spent, per loop. */
+  fix_rounds: external_exports.object({
+    verify_gate: external_exports.number().int().nonnegative(),
+    critic: external_exports.number().int().nonnegative(),
+    red_green: external_exports.number().int().nonnegative()
+  }).nullable(),
+  /** R4 — verification runs before the first green full run. */
+  runs_before_green: NullableInt,
+  /**
+   * R5 — did a critic's highest DISPATCH pass exceed its budget (two for the
+   * spec critic, one on the light tier, three for the diff critic)? Null per
+   * critic when no dispatch of it was recorded. Missing on records rolled up
+   * before the field existed; a reader treats that as null.
+   */
+  critic_budget_exceeded: external_exports.object({ spec: external_exports.boolean().nullable(), diff: external_exports.boolean().nullable() }).optional(),
+  /**
+   * R6 — blockers each critic raised on a re-dispatch against text its
+   * previous pass already read and the fix did not touch: what the earlier pass
+   * missed (ADR-0062). One verdict per `(critic, pass)`, the first, as T8 pairs
+   * them. Null per critic when no re-dispatch verdict carried the count.
+   * Missing on records rolled up before the field existed.
+   */
+  critic_missed: external_exports.object({ spec: NullableInt, diff: NullableInt }).optional(),
+  /**
+   * R6 — blockers each critic found on a re-dispatch in the fix's own lines or
+   * what depends on them: what the fixes introduced (ADR-0062). Counted per
+   * `(critic, pass)` like `critic_missed`, null where nothing was counted.
+   */
+  critic_introduced: external_exports.object({ spec: NullableInt, diff: NullableInt }).optional()
+});
+var TaskMetrics = external_exports.object({
+  slug: Slug,
+  contract_sha: external_exports.string().nullable(),
+  type: external_exports.string().nullable(),
+  risk: external_exports.string().nullable(),
+  breaking: external_exports.boolean().nullable(),
+  spike_required: external_exports.boolean().nullable(),
+  created: external_exports.string().nullable(),
+  /** ISO 8601, when the block was derived. */
+  rolled_up_at: external_exports.string().datetime(),
+  head_sha: external_exports.string().nullable(),
+  base_branch: external_exports.string().min(1),
+  sources: MetricsSources,
+  time: TaskMetricsTime,
+  quality: TaskMetricsQuality,
+  rework: TaskMetricsRework,
+  notes: external_exports.array(external_exports.string())
+});
+var SeriesStat = external_exports.object({
+  count: external_exports.number().int().nonnegative(),
+  mean: external_exports.number().nullable(),
+  median: external_exports.number().nullable(),
+  max: external_exports.number().nullable()
+});
+var MetricsSeriesCoverage = external_exports.object({
+  /** Record files considered after the filters. */
+  records: external_exports.number().int().nonnegative(),
+  /** Records with at least one terminal block. */
+  rolled_up: external_exports.number().int().nonnegative(),
+  /** Records with live events and no terminal block — recorded, not rolled up. */
+  events_only: external_exports.number().int().nonnegative(),
+  /**
+   * Records holding neither a terminal block nor a live event — a file the seal
+   * anchor created for a run that then recorded nothing (ADR-0044). Without this
+   * bucket such a record is counted in `records` and in neither of the two above,
+   * so the coverage line silently loses it.
+   */
+  empty: external_exports.number().int().nonnegative(),
+  shipped_specs: external_exports.number().int().nonnegative().nullable(),
+  shipped_with_record: external_exports.number().int().nonnegative().nullable()
+});
+var SeriesRecordRow = external_exports.object({
+  slug: Slug,
+  filename: external_exports.string().min(1),
+  type: external_exports.string().nullable(),
+  rolled_up_at: external_exports.string().nullable(),
+  active_ms: external_exports.number().nullable(),
+  events: external_exports.number().int().nonnegative()
+});
+var EscapedDefects = external_exports.object({
+  by_spec: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()),
+  pairs: external_exports.array(external_exports.object({ bugfix: Slug, credited: external_exports.array(Slug) }))
+});
+external_exports.object({
+  generated_at: external_exports.string().datetime(),
+  /** Project-relative metrics directory. */
+  dir: external_exports.string().min(1),
+  filters: external_exports.object({
+    type: external_exports.string().nullable(),
+    since: external_exports.string().nullable(),
+    slug: external_exports.string().nullable()
+  }),
+  coverage: MetricsSeriesCoverage,
+  time: external_exports.record(external_exports.string(), SeriesStat),
+  quality: external_exports.record(external_exports.string(), SeriesStat),
+  rework: external_exports.record(external_exports.string(), SeriesStat),
+  /** Null when there is no spec corpus to join. */
+  escaped_defects: EscapedDefects.nullable(),
+  records: external_exports.array(SeriesRecordRow),
+  /** `slug` mode only: the one record's last terminal block. */
+  record: TaskMetrics.nullable()
+});
+var MetricsSummary = external_exports.object({
+  records: external_exports.number().int().nonnegative(),
+  rolled_up: external_exports.number().int().nonnegative(),
+  /**
+   * Records the seal anchor created that nothing has written to (ADR-0044). It
+   * sits beside `records` for one reason: without it the dashboard's record
+   * total reads as "tasks measured" while counting empty files.
+   */
+  empty: external_exports.number().int().nonnegative(),
+  newest: external_exports.object({ slug: Slug, rolled_up_at: external_exports.string().min(1) }).nullable(),
+  median_active_ms: external_exports.number().nullable(),
+  median_spec_gaps: external_exports.number().nullable()
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/plan.js
+var PLAN_STATE_VERSION = 1;
+var PlanSlug = external_exports.string().max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "a plan slug is kebab-case: lowercase letters, digits, -");
+var PlanStatus = external_exports.enum(["draft", "approved"]);
+var RequirementId = external_exports.string().regex(/^(FR|NFR)-\d+$/, "FR-<n> or NFR-<n>");
+var CriterionId = external_exports.string().regex(/^AC-\d+$/, "AC-<n>");
+var PhaseId = external_exports.string().regex(/^P\d+$/, "P<n>");
+var PlanTaskId = external_exports.string().regex(/^P\d+\.T\d+$/, "P<n>.T<m>");
+var Requirement = external_exports.object({
+  id: RequirementId,
+  text: external_exports.string().min(1),
+  priority: external_exports.enum(["must", "should", "could"])
+}).strict();
+var Criterion2 = external_exports.object({
+  id: CriterionId,
+  title: external_exports.string().min(1),
+  /** The requirements this criterion proves. */
+  covers: external_exports.array(RequirementId).min(1)
+}).strict();
+var PlanTaskLinks = external_exports.object({
+  /** Board card id (`.marvin/track/<id>-*.md`). */
+  card: external_exports.string().regex(/^\d{3}$/, "a card id is three digits").optional(),
+  /** Spec slug in the spec corpus. */
+  spec: PlanSlug.optional(),
+  /** Pull request URL. */
+  pr: external_exports.string().url().optional()
+}).strict();
+var PlanTask = external_exports.object({
+  id: PlanTaskId,
+  title: external_exports.string().min(1),
+  depends_on: external_exports.array(PlanTaskId).default([]),
+  /** Acceptance criteria this task makes pass. */
+  delivers: external_exports.array(CriterionId).default([]),
+  /** Requirements this task serves. Empty only for a task another task depends on. */
+  serves: external_exports.array(RequirementId).default([]),
+  links: PlanTaskLinks.default({})
+}).strict();
+var PlanPhase = external_exports.object({
+  id: PhaseId,
+  name: external_exports.string().min(1),
+  /** The working increment this phase delivers. */
+  goal: external_exports.string().min(1),
+  /** Acceptance criteria that must pass for the phase to be done. */
+  exit: external_exports.array(CriterionId).default([]),
+  rollback: external_exports.string().min(1),
+  tasks: external_exports.array(PlanTask).default([])
+}).strict();
+var PlanGraph = external_exports.object({
+  requirements: external_exports.array(Requirement).default([]),
+  criteria: external_exports.array(Criterion2).default([]),
+  phases: external_exports.array(PlanPhase).default([])
+}).strict();
+var PlanChange = external_exports.object({
+  version: external_exports.string().regex(/^\d+\.\d+$/),
+  date: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  change: external_exports.string().min(1),
+  reason: external_exports.string().min(1),
+  /** A change to a requirement, a criterion, a public contract or a recorded decision. */
+  significant: external_exports.boolean()
+}).strict();
+var PlanState = external_exports.object({
+  v: external_exports.literal(PLAN_STATE_VERSION),
+  slug: PlanSlug,
+  title: external_exports.string().min(1),
+  status: PlanStatus,
+  /** `0.<n>` while a draft; `1.0` at approval; the minor number grows with each revision. */
+  version: external_exports.string().regex(/^\d+\.\d+$/),
+  created: external_exports.string().datetime(),
+  updated: external_exports.string().datetime(),
+  approved_at: external_exports.string().datetime().optional(),
+  requirements: external_exports.array(Requirement),
+  criteria: external_exports.array(Criterion2),
+  phases: external_exports.array(PlanPhase),
+  changelog: external_exports.array(PlanChange)
+}).strict();
+external_exports.enum(["draft", "waiting", "ready", "active", "blocked", "done"]);
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/dashboard.js
+var GateCommands2 = external_exports.object({
+  test: external_exports.string().min(1).optional(),
+  lint: external_exports.string().min(1).optional(),
+  typecheck: external_exports.string().min(1).optional(),
+  build: external_exports.string().min(1).optional()
+});
+var StatusDef2 = external_exports.object({
+  key: external_exports.string().min(1),
+  role: StatusRole2,
+  /** Exact remote workflow name; filled at tracker-connection time. */
+  tracker_status: external_exports.string().optional()
+});
+var VerificationFreshness = external_exports.object({
+  exists: external_exports.boolean(),
+  /** Whole days since the last write; null when the file does not exist. */
+  age_days: external_exports.number().int().nonnegative().nullable()
+});
+var AdrCorpusSummary = external_exports.object({
+  /** Resolved corpus directory, project-root-relative. */
+  dir: external_exports.string().min(1),
+  total: external_exports.number().int().nonnegative(),
+  counts: external_exports.record(AdrStatus, external_exports.number().int().nonnegative()),
+  /** Files the tolerant parser could not read (surfaced, never dropped). */
+  malformed: external_exports.number().int().nonnegative()
+});
+var UsageTopEntry = external_exports.object({
+  kind: external_exports.enum(["prompt", "tool"]),
+  name: external_exports.string().min(1),
+  count: external_exports.number().int().positive()
+});
+var UsageSummary = external_exports.object({
+  /** Well-formed events read from the log (malformed lines are skipped). */
+  events: external_exports.number().int().nonnegative(),
+  /** ISO timestamps of the first and last events; null while the log is empty. */
+  window: external_exports.object({ from: external_exports.string(), to: external_exports.string() }).nullable(),
+  /** Most-invoked prompts/tools, descending. */
+  top: external_exports.array(UsageTopEntry)
+});
+var DashboardSpec = external_exports.object({
+  slug: external_exports.string().min(1),
+  title: external_exports.string().min(1),
+  id: external_exports.string().optional()
+});
+var DashboardHandoff = external_exports.object({
+  slug: external_exports.string().min(1),
+  objective: external_exports.string().min(1),
+  /** Whole days since the handoff was written; null when the age is unknown. */
+  age_days: external_exports.number().int().nonnegative().nullable()
+});
+var DashboardAuditArea = external_exports.object({
+  /** Whole days since the newest report in the area; null when none exists. */
+  scanned_age_days: external_exports.number().int().nonnegative().nullable(),
+  total: external_exports.number().int().nonnegative(),
+  by_severity: external_exports.record(Severity2, external_exports.number().int().nonnegative()),
+  /** Filename of the newest report in the area, when one exists. */
+  newest_report: external_exports.string().min(1).optional()
+});
+var DashboardAudits = external_exports.object({
+  security: DashboardAuditArea.nullable(),
+  refactor: DashboardAuditArea.nullable()
+});
+var DashboardPlan = external_exports.object({
+  slug: PlanSlug,
+  title: external_exports.string().min(1),
+  status: PlanStatus,
+  version: external_exports.string().min(1),
+  /** `draft`, `approved` (nothing started), `in-progress` or `done`. */
+  stage: external_exports.enum(["draft", "approved", "in-progress", "done"]),
+  done: external_exports.number().int().nonnegative(),
+  total: external_exports.number().int().nonnegative(),
+  /** Task ids whose dependencies have all shipped. */
+  ready: external_exports.array(external_exports.string())
+});
+external_exports.object({
+  version: external_exports.string(),
+  paths: external_exports.object({
+    project: external_exports.string(),
+    tasks_dir: external_exports.string(),
+    config_path: external_exports.string()
+  }),
+  config: external_exports.object({
+    base_branch: external_exports.string(),
+    tracker_url_template: external_exports.string().nullable(),
+    gates: GateCommands2.optional(),
+    statuses: external_exports.array(StatusDef2)
+  }),
+  board_counts: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()),
+  board_role_counts: external_exports.record(StatusRole2, external_exports.number().int().nonnegative()),
+  git: external_exports.object({
+    has_git: external_exports.boolean(),
+    has_gh: external_exports.boolean(),
+    branch: external_exports.string().nullable()
+  }),
+  artifacts: external_exports.object({
+    specs: external_exports.number().int().nonnegative(),
+    handoffs: external_exports.number().int().nonnegative(),
+    audits: external_exports.number().int().nonnegative(),
+    lessons: external_exports.number().int().nonnegative(),
+    /** ADR-0030 extension — emitted by the `dashboard` tool. */
+    verification: VerificationFreshness.optional()
+  }),
+  command_groups: external_exports.array(external_exports.object({ group: external_exports.string(), count: external_exports.number().int().nonnegative() })),
+  // ── whole-toolbox sections (ADR-0030) — optional so the `help` tool's
+  // narrower payload keeps conforming; the `dashboard` tool emits them all.
+  adr: AdrCorpusSummary.optional(),
+  /** Lessons-store statistics (the shared `LessonsStats`, ADR-0028). */
+  lessons: LessonsStats.optional(),
+  usage: UsageSummary.optional(),
+  // ── v2 sections (ADR-0024 data-first staging) — optional, so a v1-narrow
+  // producer keeps conforming (ADR-0030); the reworked `dashboard` tool emits them.
+  /** Configured MCP servers with their enabled state (reused `HelpServer`). */
+  servers: external_exports.array(HelpServer).optional(),
+  /** Current-work digest: active board cards (full `TaskCard`s) + pipeline specs. */
+  current_tasks: external_exports.object({ board: external_exports.array(TaskCard), specs: external_exports.array(DashboardSpec) }).optional(),
+  /** Recent session-continuation handoffs, newest first. */
+  handoffs: external_exports.array(DashboardHandoff).optional(),
+  /** Audit findings by severity per area (security / refactor). */
+  audits: DashboardAudits.optional(),
+  /**
+   * The task-metrics series in one line (ADR-0043 §5): record and roll-up
+   * counts, the newest record, the median active time and spec gaps per task.
+   * Optional and additive — the widget and the site's embeds are untouched
+   * until a later pass renders it.
+   */
+  metrics: MetricsSummary.optional(),
+  /**
+   * Implementation plans with their derived stage and progress (ADR-0063). Optional and
+   * additive, like `metrics`: the widget renders it in a later pass.
+   */
+  plans: external_exports.array(DashboardPlan).optional()
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/provenance.js
+external_exports.object({
+  /** `git rev-parse HEAD` at collection time. */
+  head_sha: external_exports.string().nullable(),
+  /** The checked-out branch; recorded for the human, decides nothing. */
+  branch: external_exports.string().nullable(),
+  /** Whether any tracked or untracked path outside `.marvin/` differed from HEAD. */
+  dirty: external_exports.boolean().nullable(),
+  /**
+   * 16 hex of a sha256 over a structural path list — one line per changed or
+   * untracked path, carrying its status and git's content id for the
+   * working-tree bytes. Never patch text: the input is O(paths changed), so it
+   * cannot outgrow a pipe buffer, and it still moves on an edit that leaves the
+   * line counts identical.
+   */
+  worktree_digest: external_exports.string().nullable(),
+  /** ISO-8601 collection timestamp. */
+  generated_at: external_exports.string()
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/autopilot.js
+var AUTOPILOT_RAIL = [
+  "planning",
+  "test_authoring",
+  "executing",
+  "gating",
+  "verifying",
+  "ci_wait",
+  "retro"
+];
+var AutopilotRailStep = external_exports.object({
+  key: external_exports.enum(AUTOPILOT_RAIL),
+  state: external_exports.enum(["done", "current", "waiting", "failed", "pending"])
+});
+var AutopilotState = external_exports.enum(["running", "waiting", "ready", "halted"]);
+var AUTOPILOT_EVENTS_MAX = 8;
+var AutopilotEvent = external_exports.object({
+  at: external_exports.string().datetime(),
+  kind: external_exports.string(),
+  text: external_exports.string()
+});
+var AutopilotSession = external_exports.object({
+  name: external_exports.string(),
+  role: external_exports.string(),
+  model: external_exports.string(),
+  effort: external_exports.string(),
+  contextTokens: external_exports.number().int().min(0).nullable(),
+  contextWindow: external_exports.number().int().min(1).nullable()
+});
+var count = external_exports.number().int().min(0);
+var AutopilotRoleTokens = external_exports.object({
+  role: external_exports.string(),
+  /** How many sessions of the role ran: "Executor × 2". */
+  sessions: external_exports.number().int().min(1),
+  /** The model the newest session reported, else the one it was assigned. */
+  model: external_exports.string(),
+  /** Every kind together; null when no session of the role logged a result. */
+  total: count.nullable(),
+  /** The largest context one top-level turn carried, and the window it was measured against. */
+  peakContext: count.nullable(),
+  contextWindow: external_exports.number().int().min(1).nullable()
+});
+var AutopilotSummary = external_exports.object({
+  /** Time spent in each rail stage, in the rail's order; null for a stage the run never entered. */
+  stages: external_exports.array(external_exports.object({ key: external_exports.enum(AUTOPILOT_RAIL), ms: count.nullable() })).length(AUTOPILOT_RAIL.length),
+  /** Wall-clock time in which at least one child ran. */
+  activeMs: count.nullable(),
+  /** How many roles ran a child. */
+  roles: count.nullable(),
+  /**
+   * Tokens by kind over every child, from the `result` line of each child's `stream-json` log.
+   * A kind is null when no child's log reported it; `byRole` lists the roles in the order they
+   * first ran.
+   */
+  tokens: external_exports.object({
+    total: count.nullable(),
+    cacheRead: count.nullable(),
+    cacheWrite: count.nullable(),
+    input: count.nullable(),
+    output: count.nullable(),
+    byRole: external_exports.array(AutopilotRoleTokens)
+  }).nullable(),
+  /** The pull request as GitHub reports it; null with no PR, or when `gh` could not say. */
+  pr: external_exports.object({
+    number: external_exports.number().int().min(1).nullable(),
+    files: count.nullable(),
+    additions: count.nullable(),
+    deletions: count.nullable(),
+    checksPassed: count.nullable(),
+    checksTotal: count.nullable(),
+    base: external_exports.string()
+  }).nullable(),
+  /**
+   * The spec's acceptance criteria with the proof the oracle journal holds under the sealed
+   * contract: `red_green` for a red run followed by a green one on the same test, `green` for a
+   * passing newest run alone, null for neither. Null when the spec could not be read.
+   */
+  criteria: external_exports.array(external_exports.object({
+    id: external_exports.string(),
+    text: external_exports.string(),
+    proof: external_exports.enum(["red_green", "green"]).nullable()
+  })).nullable(),
+  /** Questions the children asked, by who answered them. */
+  questions: external_exports.object({ byOrchestrator: count, byUser: count }).nullable(),
+  /** What the retro added to the repository; null when the run did not ship one. */
+  retro: external_exports.object({ checks: count, lessons: count }).nullable(),
+  /** Assumptions the run made without asking, for the reviewer to check. */
+  assumptions: external_exports.array(external_exports.string())
+});
+var AutopilotReport = external_exports.object({
+  version: external_exports.literal(1),
+  runId: external_exports.string(),
+  /** 1 for a run's first report, then one more per report. */
+  n: external_exports.number().int().min(1),
+  at: external_exports.string().datetime(),
+  /** Where the interval this report covers began: the previous report, or the arming of await. */
+  since: external_exports.string().datetime(),
+  /** When the next report is due at the latest; null on a final report. */
+  nextBy: external_exports.string().datetime().nullable(),
+  /** The run will not move again: ready, halted, or closed. */
+  final: external_exports.boolean(),
+  lang: external_exports.string(),
+  /** The task as the user wrote it. Kept for readers; the card shows `sessionName` instead. */
+  task: external_exports.string(),
+  /**
+   * The orchestrating session's name with its status prefix taken off (`[in progress] Report
+   * card` → `Report card`), or null when it has none left. A report written before the field
+   * existed reads as null.
+   */
+  sessionName: external_exports.string().nullable().default(null),
+  state: AutopilotState,
+  /** The run's stage as `run.json` names it. */
+  stage: external_exports.string(),
+  rail: external_exports.array(AutopilotRailStep).length(AUTOPILOT_RAIL.length),
+  startedAt: external_exports.string().datetime(),
+  elapsedMs: external_exports.number().int().min(0),
+  /** The sum over children whose cost is known; null when none is. */
+  costUsd: external_exports.number().nullable(),
+  /** False when some child's cost is unknown, so `costUsd` is a lower bound. */
+  costComplete: external_exports.boolean(),
+  /** The change since the previous report; null on the first report or with no cost on either. */
+  costDeltaUsd: external_exports.number().nullable(),
+  iteration: external_exports.number().int().min(0),
+  rung: external_exports.number().int().min(0),
+  rejections: external_exports.object({
+    total: external_exports.number().int().min(0),
+    last: external_exports.object({
+      source: external_exports.enum(["gate", "verifier", "ci"]),
+      blocking: external_exports.number().int().min(0)
+    }).nullable()
+  }),
+  /** Children running when the report was written, so a quiet interval still says who works. */
+  active: external_exports.array(external_exports.object({
+    name: external_exports.string(),
+    role: external_exports.string(),
+    runningMs: external_exports.number().int().min(0)
+  })),
+  /** The open judgment's kind, or null. */
+  judgment: external_exports.string().nullable(),
+  /** English, from the engine; the orchestrator translates it for the card. */
+  callout: external_exports.object({
+    kind: external_exports.enum(["question", "halt"]),
+    text: external_exports.string()
+  }).nullable(),
+  /** The newest events of the interval, oldest first, English as the engine wrote them. */
+  events: external_exports.array(AutopilotEvent).max(AUTOPILOT_EVENTS_MAX),
+  omittedEvents: external_exports.number().int().min(0),
+  prUrl: external_exports.string().nullable(),
+  /** The footer's session; null when no child has started, or for a report older than the field. */
+  session: AutopilotSession.nullable().default(null),
+  /**
+   * The run summed up; only a final report carries it. Null on every periodic report, and on a
+   * report older than the field.
+   */
+  summary: AutopilotSummary.nullable().default(null)
+});
+external_exports.object({
+  report: AutopilotReport,
+  runDir: external_exports.string(),
+  earlier: external_exports.array(AutopilotEvent).default([]),
+  /** Events the earlier reports counted in `omittedEvents` and so never carried. */
+  earlierOmitted: external_exports.number().int().min(0).default(0)
+});
+
+// ../../../../packages/marvin-mcp-shared/dist/contracts/hunt.js
+var HUNT_STATE_VERSION = 1;
+var HuntCheck = external_exports.enum(["code", "user-behavior", "ux", "design"]);
+var FindingClass = external_exports.enum([
+  "bug",
+  "ux-issue",
+  "design-deviation",
+  "a11y",
+  "perf",
+  "spec-drift",
+  "risk"
+]);
+var HuntSeverity = external_exports.enum(["critical", "high", "medium", "low"]);
+var HuntConfidence = external_exports.enum(["confirmed", "high", "medium", "low"]);
+var FindingStatus = external_exports.enum([
+  "candidate",
+  "confirmed",
+  "rejected",
+  "suspected",
+  "flaky",
+  "fixed",
+  "ticketed",
+  "deferred",
+  "wont-fix",
+  "regressed"
+]);
+var VerdictStage = external_exports.enum(["skeptic", "referee", "prove", "human"]);
+var VerdictRuling = external_exports.enum([
+  "upheld",
+  "dismissed",
+  "red",
+  "green",
+  "flaky",
+  "confirm",
+  "reject",
+  "wont-fix"
+]);
+var FailureKind = external_exports.enum(["real-defect", "test-drift", "environment", "data"]);
+var TestCoverage = external_exports.enum(["covered", "partial", "wrong-assertion", "none"]);
+var RelPath = external_exports.string().min(1).refine((p) => !p.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(p) && !p.split(/[\\/]/).includes(".."), {
+  message: "must be a repository-relative path without '..'"
+});
+var HuntFileRef = external_exports.object({
+  path: RelPath,
+  line: external_exports.number().int().min(1).optional(),
+  end_line: external_exports.number().int().min(1).optional()
+}).strict();
+var FindingLocation = external_exports.object({
+  files: external_exports.array(HuntFileRef).default([]),
+  route: external_exports.string().min(1).optional(),
+  flow: external_exports.string().min(1).optional(),
+  step: external_exports.string().min(1).optional(),
+  component: external_exports.string().min(1).optional(),
+  token: external_exports.string().min(1).optional()
+}).strict();
+var EvidenceKind = external_exports.enum([
+  "test-output",
+  "trace",
+  "screenshot",
+  "recording",
+  "console",
+  "network",
+  "log",
+  "code"
+]);
+var Evidence = external_exports.object({
+  kind: EvidenceKind,
+  /** Repository-relative, normally under `.marvin/hunt/evidence/<finding-id>/`. */
+  path: RelPath.optional(),
+  /** A short excerpt, masked of secrets and PII by the writer (NFR-09). */
+  excerpt: external_exports.string().max(4e3).optional()
+}).strict().refine((e) => e.path !== void 0 || e.excerpt !== void 0, {
+  message: "evidence needs a path or an excerpt"
+});
+var ClaimReproduction = external_exports.object({
+  steps: external_exports.array(external_exports.string().min(1)).default([]),
+  /** Where the hunter suggests the reproducing test should live (CODE-E01). Never proof. */
+  proposed_test_path: RelPath.optional(),
+  /** CODE-E04: the input or state sequence that reaches the defect, and why guards do not stop it. */
+  path_feasibility: external_exports.string().min(1).optional()
+}).strict();
+var Reproduction = ClaimReproduction.extend({
+  /** The reproducing test a `prove` verdict ran and found on disk (CODE-E01, VER-03). */
+  test_path: RelPath.optional(),
+  /** A replayable e2e scenario (user-behavior), likewise only from a `prove` verdict. */
+  scenario: RelPath.optional()
+}).strict();
+var VerdictEntry = external_exports.object({
+  stage: VerdictStage,
+  ruling: VerdictRuling,
+  /** Which agent or person ruled; must differ from the finding's `producer` (VER-01). */
+  by: external_exports.string().min(1),
+  reasoning: external_exports.string().min(1),
+  failure_kind: FailureKind.optional(),
+  /**
+   * `prove` only: the reproducing test or scenario this ruling ran, when the claim did not
+   * carry one. The fold writes it onto the finding's `reproduction` (VER-03).
+   */
+  test_path: RelPath.optional(),
+  scenario: RelPath.optional(),
+  /**
+   * `human` only: whether the person was asked through the client and confirmed. `false` means
+   * the client could not elicit, so `by` is the caller's word alone; status and triage count it.
+   */
+  attested: external_exports.boolean().optional(),
+  at: external_exports.string().min(1),
+  run_id: external_exports.string().min(1).optional()
+}).strict();
+var FindingLinks = external_exports.object({
+  related: external_exports.array(external_exports.string().min(1)).default([]),
+  root_cause: external_exports.string().min(1).optional(),
+  duplicate_of: external_exports.string().min(1).optional(),
+  /** Board task id (`task` tool), MAR-01. */
+  task: external_exports.string().min(1).optional(),
+  commit: external_exports.string().min(1).optional(),
+  /** MAR-04: an ADR or spec the finding violates, by repository path. */
+  adr: RelPath.optional(),
+  spec: RelPath.optional()
+}).strict();
+var FindingClaim = external_exports.object({
+  check: HuntCheck,
+  class: FindingClass,
+  /** Taxonomy category id from the check's reference, e.g. `CODE-D04`. */
+  category: external_exports.string().min(1).max(64),
+  title: external_exports.string().min(1).max(160),
+  summary: external_exports.string().min(1).max(2e3),
+  location: FindingLocation,
+  expected: external_exports.string().min(1),
+  actual: external_exports.string().min(1),
+  reproduction: ClaimReproduction.default({}),
+  evidence: external_exports.array(Evidence).default([]),
+  severity: HuntSeverity,
+  /** `confirmed` is the tool's to give, through the verification protocol, never a producer's. */
+  confidence: HuntConfidence.exclude(["confirmed"]),
+  /** The named heuristic, WCAG criterion, token or component rule (VER-07). */
+  rule: external_exports.string().min(1).optional(),
+  /** VER-06: guarding code checked, framework behaviour checked, similar patterns searched. */
+  not_false_positive: external_exports.string().min(1).optional(),
+  test_coverage: TestCoverage.optional(),
+  /** Every occurrence of a systemic pattern (CODE-D25, TRI-04), beyond `location.files`. */
+  occurrences: external_exports.array(HuntFileRef).default([]),
+  /** The agent that produced the claim, e.g. `marvin-hunt-hunter`. */
+  producer: external_exports.string().min(1),
+  links: FindingLinks.default({})
+}).strict();
+var HuntFinding = FindingClaim.extend({
+  /**
+   * `BH-` plus the first eight hex digits of the fingerprint: derived, never allocated, so two
+   * branches that each record a different finding cannot mint the same id.
+   */
+  id: external_exports.string().regex(/^BH-[0-9a-f]{8,16}$/),
+  reproduction: Reproduction.default({}),
+  confidence: HuntConfidence,
+  fingerprint: external_exports.string().regex(/^[0-9a-f]{16}$/),
+  status: FindingStatus,
+  verdicts: external_exports.array(VerdictEntry).default([]),
+  first_seen_run: external_exports.string().min(1),
+  last_seen_run: external_exports.string().min(1),
+  head_sha: external_exports.string().nullable(),
+  created_at: external_exports.string().min(1),
+  updated_at: external_exports.string().min(1)
+}).strict();
+var LedgerLine = external_exports.discriminatedUnion("type", [
+  external_exports.object({
+    v: external_exports.literal(HUNT_STATE_VERSION),
+    type: external_exports.literal("finding"),
+    at: external_exports.string().min(1),
+    finding: HuntFinding
+  }).strict(),
+  external_exports.object({
+    v: external_exports.literal(HUNT_STATE_VERSION),
+    type: external_exports.literal("verdict"),
+    at: external_exports.string().min(1),
+    id: external_exports.string().min(1),
+    verdict: VerdictEntry
+  }).strict(),
+  external_exports.object({
+    v: external_exports.literal(HUNT_STATE_VERSION),
+    type: external_exports.literal("status"),
+    at: external_exports.string().min(1),
+    id: external_exports.string().min(1),
+    status: FindingStatus,
+    reason: external_exports.string().min(1),
+    run_id: external_exports.string().min(1).optional()
+  }).strict(),
+  external_exports.object({
+    v: external_exports.literal(HUNT_STATE_VERSION),
+    type: external_exports.literal("link"),
+    at: external_exports.string().min(1),
+    id: external_exports.string().min(1),
+    links: FindingLinks.partial()
+  }).strict(),
+  external_exports.object({
+    v: external_exports.literal(HUNT_STATE_VERSION),
+    type: external_exports.literal("seen"),
+    at: external_exports.string().min(1),
+    id: external_exports.string().min(1),
+    run_id: external_exports.string().min(1),
+    head_sha: external_exports.string().nullable()
+  }).strict()
+]);
+var FlowProvenance = external_exports.enum(["code", "runtime", "both", "manual"]);
+var FlowMeta = {
+  provenance: FlowProvenance,
+  confidence: external_exports.enum(["high", "medium", "low"]),
+  sources: external_exports.array(HuntFileRef).default([]),
+  /** FLW-08: a human entry, kept across regenerations. */
+  pinned: external_exports.boolean().default(false)
+};
+var ScreenState = external_exports.enum([
+  "loading",
+  "empty",
+  "populated",
+  "partial",
+  "error",
+  "offline",
+  "unauthorized",
+  "not-found",
+  "read-only"
+]);
+var FlowNode = external_exports.object({
+  id: external_exports.string().min(1),
+  route: external_exports.string().min(1),
+  params: external_exports.array(external_exports.string()).default([]),
+  guards: external_exports.array(external_exports.string()).default([]),
+  role: external_exports.string().min(1).optional(),
+  data: external_exports.array(external_exports.string()).default([]),
+  states: external_exports.array(ScreenState).default([]),
+  entry: external_exports.boolean().default(false),
+  ...FlowMeta
+}).strict();
+var Assertion = external_exports.object({
+  kind: external_exports.enum(["url", "text", "request", "db-row", "toast", "state", "other"]),
+  value: external_exports.string().min(1)
+}).strict();
+var FlowTransition = external_exports.object({
+  id: external_exports.string().min(1),
+  from: external_exports.string().min(1),
+  to: external_exports.string().min(1).optional(),
+  action: external_exports.enum([
+    "click",
+    "submit",
+    "navigate",
+    "back",
+    "refresh",
+    "deep-link",
+    "keyboard",
+    "other"
+  ]),
+  trigger: external_exports.string().min(1).optional(),
+  preconditions: external_exports.array(external_exports.string()).default([]),
+  side_effects: external_exports.array(external_exports.string()).default([]),
+  expected: external_exports.array(Assertion).default([]),
+  handler: HuntFileRef.optional(),
+  ...FlowMeta
+}).strict();
+var Journey = external_exports.object({
+  id: external_exports.string().min(1),
+  goal: external_exports.string().min(1),
+  persona: external_exports.string().min(1).optional(),
+  priority: external_exports.enum(["core", "secondary", "edge"]),
+  steps: external_exports.array(external_exports.string().min(1)).min(1),
+  ...FlowMeta
+}).strict();
+var FlowMap = external_exports.object({
+  version: external_exports.literal(HUNT_STATE_VERSION),
+  generated_at: external_exports.string().min(1).optional(),
+  run_id: external_exports.string().min(1).optional(),
+  head_sha: external_exports.string().nullable().optional(),
+  nodes: external_exports.array(FlowNode).default([]),
+  transitions: external_exports.array(FlowTransition).default([]),
+  journeys: external_exports.array(Journey).default([]),
+  /** CODE-F09: unreachable screens, orphan routes, dead handlers, links to nowhere. */
+  anomalies: external_exports.array(external_exports.string().min(1)).default([])
+}).strict();
+var CoverageEntry = external_exports.object({
+  path: RelPath,
+  last_audited_at: external_exports.string().min(1),
+  last_run: external_exports.string().min(1),
+  /** The git blob of the file when audited; a different blob now means "changed since". */
+  blob: external_exports.string().nullable(),
+  audits: external_exports.number().int().min(1),
+  findings: external_exports.number().int().min(0)
+}).strict();
+var Coverage = external_exports.object({
+  version: external_exports.literal(HUNT_STATE_VERSION),
+  files: external_exports.array(CoverageEntry).default([])
+}).strict();
+var Authority = external_exports.enum(["detect-only", "approve", "autonomous"]);
+var HuntConfig = external_exports.object({
+  version: external_exports.literal(HUNT_STATE_VERSION).default(HUNT_STATE_VERSION),
+  scope: external_exports.object({
+    /** Glob-ish path prefixes or patterns; empty means the whole repository (CFG-01). */
+    paths: external_exports.array(external_exports.string().min(1)).default([]),
+    /** Added to the default exclusions (CFG-02). */
+    exclude: external_exports.array(external_exports.string().min(1)).default([])
+  }).strict().default({}),
+  /** CFG-03; ADR-0053 sets High for code and user-behavior, Medium for ux and design. */
+  severity_floor: external_exports.object({
+    code: HuntSeverity.default("high"),
+    "user-behavior": HuntSeverity.default("high"),
+    ux: HuntSeverity.default("medium"),
+    design: HuntSeverity.default("medium")
+  }).strict().default({}),
+  /** CFG-04; detect-only by default (NFR-01), with separate switches for tickets and fixes. */
+  authority: external_exports.object({
+    mode: Authority.default("detect-only"),
+    tickets: external_exports.boolean().default(false),
+    fixes: external_exports.boolean().default(false)
+  }).strict().default({}),
+  /** CFG-08. */
+  budgets: external_exports.object({
+    max_minutes: external_exports.number().int().min(1).default(30),
+    max_rounds: external_exports.number().int().min(1).default(3),
+    max_findings_per_round: external_exports.number().int().min(1).default(25),
+    max_hotspots: external_exports.number().int().min(1).default(40),
+    batch_size: external_exports.number().int().min(1).default(8),
+    max_fixes: external_exports.number().int().min(0).default(0)
+  }).strict().default({}),
+  /** CFG-09. */
+  constraints: external_exports.object({
+    frozen_paths: external_exports.array(external_exports.string().min(1)).default([]),
+    no_public_api_breaks: external_exports.boolean().default(true)
+  }).strict().default({}),
+  /**
+   * Words that raise a file's hotspot score (CODE-P01). Matched against whole identifier
+   * segments, never substrings. Absent means the generic default list; vendor names belong here.
+   */
+  risk_terms: external_exports.array(external_exports.string().min(1)).optional(),
+  /** Hotspot ranking window in months (CODE-P01). */
+  history_months: external_exports.number().int().min(1).max(120).default(12),
+  /**
+   * CFG-05/06/07 belong to the runtime checks (phases 2–4). They are accepted and kept now so a
+   * config written ahead of those phases survives, and validated when the checks ship.
+   */
+  runtime: external_exports.record(external_exports.unknown()).optional(),
+  personas: external_exports.array(external_exports.record(external_exports.unknown())).optional(),
+  design: external_exports.record(external_exports.unknown()).optional()
+}).strict();
+var HuntScope = external_exports.object({
+  kind: external_exports.enum(["repo", "paths", "diff"]),
+  paths: external_exports.array(external_exports.string()).default([]),
+  base: external_exports.string().min(1).optional(),
+  files: external_exports.array(RelPath)
+}).strict();
+var HotspotSignals = external_exports.object({
+  churn: external_exports.number().int().min(0),
+  authors: external_exports.number().int().min(0),
+  fix_commits: external_exports.number().int().min(0),
+  lines: external_exports.number().int().min(0),
+  days_since_change: external_exports.number().int().min(0).nullable(),
+  risk_terms: external_exports.array(external_exports.string()),
+  audit: external_exports.enum(["never", "changed", "stale", "fresh"]),
+  has_test: external_exports.boolean()
+}).strict();
+var Hotspot = external_exports.object({
+  path: RelPath,
+  rank: external_exports.number().int().min(1),
+  score: external_exports.number(),
+  signals: HotspotSignals,
+  /** CODE-P07: the signals that converged on this rank, in words. */
+  why: external_exports.array(external_exports.string()),
+  batch: external_exports.number().int().min(1)
+}).strict();
+var RunStep = external_exports.object({
+  step: external_exports.string().min(1),
+  at: external_exports.string().min(1),
+  note: external_exports.string().optional(),
+  round: external_exports.number().int().min(1).optional(),
+  batch: external_exports.number().int().min(1).optional()
+}).strict();
+var HuntRun = external_exports.object({
+  version: external_exports.literal(HUNT_STATE_VERSION),
+  id: external_exports.string().regex(/^\d{8}-\d{6}-[a-z-]+$/),
+  check: external_exports.union([HuntCheck, external_exports.literal("triage")]),
+  state: external_exports.enum(["running", "finished", "abandoned"]),
+  started_at: external_exports.string().min(1),
+  finished_at: external_exports.string().min(1).optional(),
+  branch: external_exports.string().nullable(),
+  head_sha: external_exports.string().nullable(),
+  dirty: external_exports.boolean(),
+  scope: HuntScope,
+  authority: Authority,
+  baseline: external_exports.object({
+    verdict: external_exports.string(),
+    head_sha: external_exports.string().nullable(),
+    gates: external_exports.array(external_exports.object({ name: external_exports.string(), status: external_exports.string() }).strict()),
+    stale: external_exports.boolean()
+  }).strict().optional(),
+  hotspots: external_exports.array(Hotspot).default([]),
+  steps: external_exports.array(RunStep).default([]),
+  recorded: external_exports.array(external_exports.string()).default([]),
+  summary: external_exports.string().optional()
+}).strict();
+
+// src/storage/plan.ts
+var PLAN_FILE = "plan.json";
+var PLAN_DOC = "plan.md";
+var APPROVED_FILE = "plan.approved.json";
+var APPROVED_DOC = "plan.approved.md";
+var PlanStateError = class extends Error {
+};
+function planPath(planDir, slug) {
+  const parsed = PlanSlug.safeParse(slug);
+  if (!parsed.success) throw new PlanStateError(`"${slug}" is not a plan slug (kebab-case).`);
+  return join(planDir, slug);
+}
+function planExists(planDir, slug) {
+  return existsSync(join(planPath(planDir, slug), PLAN_FILE));
+}
+function parsePlan(raw, where) {
+  let json;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    throw new PlanStateError(`${where} is not valid JSON.`);
+  }
+  const v = json?.v;
+  if (typeof v === "number" && v > PLAN_STATE_VERSION) {
+    throw new PlanStateError(
+      `${where} was written by a newer marvin (state version ${v}, this one reads ${PLAN_STATE_VERSION}). Update marvin before touching this plan.`
+    );
+  }
+  const parsed = PlanState.safeParse(json);
+  if (!parsed.success) {
+    const detail = parsed.error.issues.slice(0, 6).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+    throw new PlanStateError(`${where} does not match the plan contract: ${detail}`);
+  }
+  return parsed.data;
+}
+function readPlan(planDir, slug) {
+  const file = join(planPath(planDir, slug), PLAN_FILE);
+  if (!existsSync(file)) {
+    throw new PlanStateError(`no plan "${slug}" (expected ${file}). Start one with action init.`);
+  }
+  return parsePlan(readFileSync(file, "utf8"), `.marvin/plan/${slug}/${PLAN_FILE}`);
+}
+function writePlan(planDir, plan) {
+  const parsed = PlanState.safeParse(plan);
+  if (!parsed.success) {
+    throw new PlanStateError(
+      `refusing to write an invalid plan: ${parsed.error.issues[0]?.path.join(".")}: ${parsed.error.issues[0]?.message}`
+    );
+  }
+  const dir = planPath(planDir, plan.slug);
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, PLAN_FILE);
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(parsed.data, null, 2)}
+`, "utf8");
+  renameSync(tmp, file);
+}
+function snapshotApproved(planDir, slug) {
+  const dir = planPath(planDir, slug);
+  const copied = [];
+  copyFileSync(join(dir, PLAN_FILE), join(dir, APPROVED_FILE));
+  copied.push(APPROVED_FILE);
+  if (existsSync(join(dir, PLAN_DOC))) {
+    copyFileSync(join(dir, PLAN_DOC), join(dir, APPROVED_DOC));
+    copied.push(APPROVED_DOC);
+  }
+  return copied;
+}
+function listPlans(planDir) {
+  const out = { plans: [], unreadable: [] };
+  if (!existsSync(planDir)) return out;
+  for (const entry of readdirSync(planDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    if (!PlanSlug.safeParse(entry.name).success) continue;
+    if (!existsSync(join(planDir, entry.name, PLAN_FILE))) continue;
+    try {
+      out.plans.push(readPlan(planDir, entry.name));
+    } catch (err3) {
+      out.unreadable.push({ slug: entry.name, reason: err3.message });
+    }
+  }
+  out.plans.sort((a, b) => a.slug.localeCompare(b.slug));
+  return out;
+}
+
+// src/lib/plan-progress.ts
+function inArchive(tasksDir, card) {
+  const dir = archiveDir(tasksDir);
+  return existsSync(dir) && readdirSync(dir).some((f) => f.startsWith(`${card}-`) && f.endsWith(".md"));
+}
+function factsReader(env2) {
+  const { config: config2 } = loadConfig(env2.configPath, env2.projectDir);
+  const roleOf = new Map(config2.statuses.map((s) => [s.key, s.role]));
+  const cards = new Map(
+    readAllTasks(env2.tasksDir, config2).tasks.map((t) => [
+      t.frontmatter.id,
+      roleOf.get(t.frontmatter.status) ?? null
+    ])
+  );
+  const specs = new Map(
+    readSpecCorpus(resolveSpecDir(env2.projectDir, config2.spec)).records.map((r) => [
+      r.slug,
+      r.status
+    ])
+  );
+  return (task) => {
+    const card = task.links.card;
+    let cardRole = null;
+    if (card) cardRole = cards.get(card) ?? (inArchive(env2.tasksDir, card) ? "done" : null);
+    const specStatus = task.links.spec ? specs.get(task.links.spec) ?? null : null;
+    return { cardRole, specStatus };
+  };
+}
+function planSummary(p) {
+  return {
+    slug: p.slug,
+    title: p.title,
+    status: p.status,
+    version: p.version,
+    stage: p.stage,
+    done: p.tasks.filter((t) => t.state === "done").length,
+    total: p.tasks.length,
+    ready: p.ready
+  };
+}
+function planDigest(env2) {
+  const { plans, unreadable } = listPlans(env2.planDir);
+  if (plans.length === 0) return { plans: [], unreadable: unreadable.length };
+  const facts = factsReader(env2);
+  return {
+    plans: plans.map((p) => planSummary(deriveProgress(p, facts))),
+    unreadable: unreadable.length
+  };
+}
+
 // src/tools/dashboard.ts
 var SECTION_ORDER = [
   "project",
   "board",
   "work",
+  "plans",
   "handoffs",
   "audits",
   "artifacts",
@@ -35079,7 +37296,7 @@ var DashboardInput = external_exports.object({
 function buildDashboardTool(env2, version2) {
   return defineTool({
     name: "dashboard",
-    description: `Whole-toolbox state report (ADR-0030): project paths/config/git/MCP servers, task-board counters, the current-work digest (active board cards + pipeline specs in flight), recent handoffs with their age, audit findings by severity for the newest security and refactor report, artifact inventories with freshness (task specs + verification.md age, handoffs), lessons statistics, the ADR corpus by status, the task-metrics series in one line (ADR-0043), and the local usage summary when .marvin/usage/events.jsonl exists. Answers "what state is the toolbox in?" \u2014 the command index stays on the \`help\` tool. Pass \`section\` (${SECTION_ORDER.join("/")}) to narrow the text; structuredContent always carries the full DashboardState. Works on a fresh project \u2014 missing directories render as zeros.`,
+    description: `Whole-toolbox state report (ADR-0030): project paths/config/git/MCP servers, task-board counters, the current-work digest (active board cards + pipeline specs in flight), implementation plans with their derived stage and ready tasks (ADR-0063), recent handoffs with their age, audit findings by severity for the newest security and refactor report, artifact inventories with freshness (task specs + verification.md age, handoffs), lessons statistics, the ADR corpus by status, the task-metrics series in one line (ADR-0043), and the local usage summary when .marvin/usage/events.jsonl exists. Answers "what state is the toolbox in?" \u2014 the command index stays on the \`help\` tool. Pass \`section\` (${SECTION_ORDER.join("/")}) to narrow the text; structuredContent always carries the full DashboardState. Works on a fresh project \u2014 missing directories render as zeros.`,
     inputSchema: DashboardInput,
     // Bind the dashboard `ui://` widget for MCP Apps hosts (ADR-0024 #8). A plain
     // object literal — no ext-apps import — so tsup never bundles the SDK into
@@ -35110,6 +37327,7 @@ function renderDashboard(env2, loaded, version2, input) {
     specs: specDigest(env2.projectDir, specDir)
   };
   const handoffs = handoffDigest(env2.handoffDir);
+  const plans = planDigest(env2);
   const audits = auditDigest({
     security: env2.securityDir,
     refactor: join(env2.projectDir, ".marvin", "refactor")
@@ -35138,6 +37356,7 @@ function renderDashboard(env2, loaded, version2, input) {
       ...board.malformed > 0 ? [`- \u26A0 malformed files: ${board.malformed}`] : []
     ],
     work: ["## Current work", ...renderWork(currentTasks.board, currentTasks.specs, specDir.rel)],
+    plans: ["## Plans", ...renderPlans(plans.plans, plans.unreadable)],
     handoffs: ["## Handoffs", ...renderHandoffs(handoffs)],
     audits: [
       "## Audits",
@@ -35210,6 +37429,7 @@ function renderDashboard(env2, loaded, version2, input) {
     adr,
     lessons,
     metrics,
+    plans: plans.plans,
     ...usage ? { usage } : {},
     servers,
     current_tasks: currentTasks,
@@ -35300,6 +37520,13 @@ function renderWork(board, specs, specDirRel) {
     lines.push("- Pipeline specs in flight:");
     for (const s of specs) lines.push(`  - ${s.id ? `\`${s.id}\` ` : ""}${s.title}`);
   }
+  return lines;
+}
+function renderPlans(plans, unreadable) {
+  const lines = plans.length === 0 && unreadable === 0 ? ["- _No plans yet \u2014 `/marvin:plan-create` plans a large feature._"] : plans.map(
+    (p) => `- \`${p.slug}\` ${p.title} \xB7 ${p.status} v${p.version} \xB7 ${p.stage} \xB7 ${p.done}/${p.total} done` + (p.ready.length > 0 ? ` \xB7 ready: ${p.ready.join(", ")}` : "")
+  );
+  if (unreadable > 0) lines.push(`- \u26A0 unreadable plan(s): ${unreadable} \u2014 \`/marvin:plan-status\``);
   return lines;
 }
 function renderHandoffs(handoffs) {
@@ -36790,13 +39017,34 @@ function rollUpMetrics(input) {
     spec: budgetExceeded("marvin-tm-spec-critic"),
     diff: budgetExceeded("marvin-tm-diff-critic")
   };
+  const firstVerdicts = /* @__PURE__ */ new Map();
+  for (const e of events ?? []) {
+    if (e.kind !== "critic-verdict") continue;
+    const k = `${e.critic}#${e.pass}`;
+    if (!firstVerdicts.has(k)) firstVerdicts.set(k, e);
+  }
+  const lateBy = (critic, field) => {
+    if (!events) return null;
+    const counts2 = [...firstVerdicts.values()].filter((e) => e.critic === critic).map((e) => e[field]).filter((n) => typeof n === "number");
+    return counts2.length ? counts2.reduce((a, b) => a + b, 0) : null;
+  };
+  const critic_missed = {
+    spec: lateBy("marvin-tm-spec-critic", "missed"),
+    diff: lateBy("marvin-tm-diff-critic", "missed")
+  };
+  const critic_introduced = {
+    spec: lateBy("marvin-tm-spec-critic", "introduced"),
+    diff: lateBy("marvin-tm-diff-critic", "introduced")
+  };
   const rework = {
     seals,
     reseals,
     critic_passes,
     fix_rounds,
     runs_before_green,
-    critic_budget_exceeded
+    critic_budget_exceeded,
+    critic_missed,
+    critic_introduced
   };
   const sources = {
     spec: presence(input.spec),
@@ -39402,6 +41650,12 @@ var MetricsInput = external_exports.object({
   ),
   blockers: external_exports.number().int().nonnegative().optional().describe("record (critic-verdict): the critic's blocker count."),
   warnings: external_exports.number().int().nonnegative().optional().describe("record (critic-verdict): the critic's warning count."),
+  missed: external_exports.number().int().nonnegative().optional().describe(
+    "record (critic-verdict, pass >= 2 only): blockers raised on text the previous pass already read and the fix did not touch \u2014 the critic's `missed` count."
+  ),
+  introduced: external_exports.number().int().nonnegative().optional().describe(
+    "record (critic-verdict, pass >= 2 only): blockers in the fix's own lines or what depends on them \u2014 the critic's `introduced` count."
+  ),
   gate: external_exports.enum(METRIC_GATES).optional().describe("record (gate-call): which deterministic gate was called."),
   call: external_exports.number().int().positive().optional().describe(
     "record (gate-call): the call number for this gate on this task, incremented per re-run."
@@ -39454,6 +41708,8 @@ var EVENT_FIELDS = [
   "verdict",
   "blockers",
   "warnings",
+  "missed",
+  "introduced",
   "gate",
   "call"
 ];
@@ -39708,7 +41964,8 @@ function renderDigest(b, record2, terminalBlocks, ignored) {
     `- R2 critic passes: spec ${r.critic_passes.spec ?? "\u2014"} \xB7 diff ${r.critic_passes.diff ?? "\u2014"}`,
     `- R3 fix rounds: ${r.fix_rounds ? `verify-gate ${r.fix_rounds.verify_gate} \xB7 critic ${r.fix_rounds.critic} \xB7 red-green ${r.fix_rounds.red_green}` : "\u2014"}`,
     `- R4 runs before first green: ${r.runs_before_green ?? "\u2014"}`,
-    `- R5 critic budget exceeded: spec ${yesNo(r.critic_budget_exceeded?.spec)} \xB7 diff ${yesNo(r.critic_budget_exceeded?.diff)}`
+    `- R5 critic budget exceeded: spec ${yesNo(r.critic_budget_exceeded?.spec)} \xB7 diff ${yesNo(r.critic_budget_exceeded?.diff)}`,
+    `- R6 late blockers (missed / introduced by a fix): spec ${r.critic_missed?.spec ?? "\u2014"} / ${r.critic_introduced?.spec ?? "\u2014"} \xB7 diff ${r.critic_missed?.diff ?? "\u2014"} / ${r.critic_introduced?.diff ?? "\u2014"}`
   ];
   if (b.notes.length) lines.push("", "## Notes", ...b.notes.map((n) => `- ${n}`));
   return lines.join("\n");
@@ -39845,21 +42102,21 @@ async function runPrune(server, memoryDir, input) {
     if (total === 0) {
       return ok4("No lessons captured yet in `.marvin/memory` \u2014 nothing to prune.");
     }
-    const { stale, duplicates } = pruneCandidates(memoryDir);
-    if (stale.length === 0 && duplicates.length === 0) {
+    const { stale, duplicates: duplicates2 } = pruneCandidates(memoryDir);
+    if (stale.length === 0 && duplicates2.length === 0) {
       return ok4(
         `No prune candidates \u2014 none of the ${total} lesson(s) look stale (older than ${STALE_AFTER_DAYS2} days) or duplicated.`
       );
     }
-    const out = [`# Prune candidates (${stale.length + duplicates.length})`, ""];
+    const out = [`# Prune candidates (${stale.length + duplicates2.length})`, ""];
     if (stale.length > 0) {
       out.push(`## Stale \u2014 created more than ${STALE_AFTER_DAYS2} days ago`);
       for (const l of stale) out.push(`- **${l.slug}** \u2014 ${l.title} (\`${l.type}\`, ${l.created})`);
       out.push("");
     }
-    if (duplicates.length > 0) {
+    if (duplicates2.length > 0) {
       out.push("## Possible duplicates \u2014 near-identical titles");
-      for (const [a, b] of duplicates) {
+      for (const [a, b] of duplicates2) {
         out.push(`- **${a.slug}** ("${a.title}") \u2194 **${b.slug}** ("${b.title}")`);
       }
       out.push("");
@@ -40940,170 +43197,6 @@ var autopilotCriterionMet = (state, c) => state === "ready" || c.proof !== null;
 // src/pipeline/status-report.ts
 __toESM(require_dist2());
 
-// ../../../../packages/marvin-mcp-shared/dist/contracts/autopilot.js
-var AUTOPILOT_RAIL = [
-  "planning",
-  "test_authoring",
-  "executing",
-  "gating",
-  "verifying",
-  "ci_wait",
-  "retro"
-];
-var AutopilotRailStep = external_exports.object({
-  key: external_exports.enum(AUTOPILOT_RAIL),
-  state: external_exports.enum(["done", "current", "waiting", "failed", "pending"])
-});
-var AutopilotState = external_exports.enum(["running", "waiting", "ready", "halted"]);
-var AUTOPILOT_EVENTS_MAX = 8;
-var AutopilotEvent = external_exports.object({
-  at: external_exports.string().datetime(),
-  kind: external_exports.string(),
-  text: external_exports.string()
-});
-var AutopilotSession = external_exports.object({
-  name: external_exports.string(),
-  role: external_exports.string(),
-  model: external_exports.string(),
-  effort: external_exports.string(),
-  contextTokens: external_exports.number().int().min(0).nullable(),
-  contextWindow: external_exports.number().int().min(1).nullable()
-});
-var count = external_exports.number().int().min(0);
-var AutopilotRoleTokens = external_exports.object({
-  role: external_exports.string(),
-  /** How many sessions of the role ran: "Executor × 2". */
-  sessions: external_exports.number().int().min(1),
-  /** The model the newest session reported, else the one it was assigned. */
-  model: external_exports.string(),
-  /** Every kind together; null when no session of the role logged a result. */
-  total: count.nullable(),
-  /** The largest context one top-level turn carried, and the window it was measured against. */
-  peakContext: count.nullable(),
-  contextWindow: external_exports.number().int().min(1).nullable()
-});
-var AutopilotSummary = external_exports.object({
-  /** Time spent in each rail stage, in the rail's order; null for a stage the run never entered. */
-  stages: external_exports.array(external_exports.object({ key: external_exports.enum(AUTOPILOT_RAIL), ms: count.nullable() })).length(AUTOPILOT_RAIL.length),
-  /** Wall-clock time in which at least one child ran. */
-  activeMs: count.nullable(),
-  /** How many roles ran a child. */
-  roles: count.nullable(),
-  /**
-   * Tokens by kind over every child, from the `result` line of each child's `stream-json` log.
-   * A kind is null when no child's log reported it; `byRole` lists the roles in the order they
-   * first ran.
-   */
-  tokens: external_exports.object({
-    total: count.nullable(),
-    cacheRead: count.nullable(),
-    cacheWrite: count.nullable(),
-    input: count.nullable(),
-    output: count.nullable(),
-    byRole: external_exports.array(AutopilotRoleTokens)
-  }).nullable(),
-  /** The pull request as GitHub reports it; null with no PR, or when `gh` could not say. */
-  pr: external_exports.object({
-    number: external_exports.number().int().min(1).nullable(),
-    files: count.nullable(),
-    additions: count.nullable(),
-    deletions: count.nullable(),
-    checksPassed: count.nullable(),
-    checksTotal: count.nullable(),
-    base: external_exports.string()
-  }).nullable(),
-  /**
-   * The spec's acceptance criteria with the proof the oracle journal holds under the sealed
-   * contract: `red_green` for a red run followed by a green one on the same test, `green` for a
-   * passing newest run alone, null for neither. Null when the spec could not be read.
-   */
-  criteria: external_exports.array(external_exports.object({
-    id: external_exports.string(),
-    text: external_exports.string(),
-    proof: external_exports.enum(["red_green", "green"]).nullable()
-  })).nullable(),
-  /** Questions the children asked, by who answered them. */
-  questions: external_exports.object({ byOrchestrator: count, byUser: count }).nullable(),
-  /** What the retro added to the repository; null when the run did not ship one. */
-  retro: external_exports.object({ checks: count, lessons: count }).nullable(),
-  /** Assumptions the run made without asking, for the reviewer to check. */
-  assumptions: external_exports.array(external_exports.string())
-});
-var AutopilotReport = external_exports.object({
-  version: external_exports.literal(1),
-  runId: external_exports.string(),
-  /** 1 for a run's first report, then one more per report. */
-  n: external_exports.number().int().min(1),
-  at: external_exports.string().datetime(),
-  /** Where the interval this report covers began: the previous report, or the arming of await. */
-  since: external_exports.string().datetime(),
-  /** When the next report is due at the latest; null on a final report. */
-  nextBy: external_exports.string().datetime().nullable(),
-  /** The run will not move again: ready, halted, or closed. */
-  final: external_exports.boolean(),
-  lang: external_exports.string(),
-  /** The task as the user wrote it. Kept for readers; the card shows `sessionName` instead. */
-  task: external_exports.string(),
-  /**
-   * The orchestrating session's name with its status prefix taken off (`[in progress] Report
-   * card` → `Report card`), or null when it has none left. A report written before the field
-   * existed reads as null.
-   */
-  sessionName: external_exports.string().nullable().default(null),
-  state: AutopilotState,
-  /** The run's stage as `run.json` names it. */
-  stage: external_exports.string(),
-  rail: external_exports.array(AutopilotRailStep).length(AUTOPILOT_RAIL.length),
-  startedAt: external_exports.string().datetime(),
-  elapsedMs: external_exports.number().int().min(0),
-  /** The sum over children whose cost is known; null when none is. */
-  costUsd: external_exports.number().nullable(),
-  /** False when some child's cost is unknown, so `costUsd` is a lower bound. */
-  costComplete: external_exports.boolean(),
-  /** The change since the previous report; null on the first report or with no cost on either. */
-  costDeltaUsd: external_exports.number().nullable(),
-  iteration: external_exports.number().int().min(0),
-  rung: external_exports.number().int().min(0),
-  rejections: external_exports.object({
-    total: external_exports.number().int().min(0),
-    last: external_exports.object({
-      source: external_exports.enum(["gate", "verifier", "ci"]),
-      blocking: external_exports.number().int().min(0)
-    }).nullable()
-  }),
-  /** Children running when the report was written, so a quiet interval still says who works. */
-  active: external_exports.array(external_exports.object({
-    name: external_exports.string(),
-    role: external_exports.string(),
-    runningMs: external_exports.number().int().min(0)
-  })),
-  /** The open judgment's kind, or null. */
-  judgment: external_exports.string().nullable(),
-  /** English, from the engine; the orchestrator translates it for the card. */
-  callout: external_exports.object({
-    kind: external_exports.enum(["question", "halt"]),
-    text: external_exports.string()
-  }).nullable(),
-  /** The newest events of the interval, oldest first, English as the engine wrote them. */
-  events: external_exports.array(AutopilotEvent).max(AUTOPILOT_EVENTS_MAX),
-  omittedEvents: external_exports.number().int().min(0),
-  prUrl: external_exports.string().nullable(),
-  /** The footer's session; null when no child has started, or for a report older than the field. */
-  session: AutopilotSession.nullable().default(null),
-  /**
-   * The run summed up; only a final report carries it. Null on every periodic report, and on a
-   * report older than the field.
-   */
-  summary: AutopilotSummary.nullable().default(null)
-});
-external_exports.object({
-  report: AutopilotReport,
-  runDir: external_exports.string(),
-  earlier: external_exports.array(AutopilotEvent).default([]),
-  /** Events the earlier reports counted in `omittedEvents` and so never carried. */
-  earlierOmitted: external_exports.number().int().min(0).default(0)
-});
-
 // src/pipeline/status-report.ts
 var REPORTS_DIR = "status-reports";
 var reportPath = (runDir2, n) => join(runDir2, REPORTS_DIR, `${n}.json`);
@@ -41367,1265 +43460,6 @@ ${text}` }],
     isError: true
   };
 }
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/adr.js
-var AdrStatus = external_exports.enum(["proposed", "accepted", "deprecated", "superseded", "rejected"]);
-var AdrRecord = external_exports.object({
-  number: external_exports.number().int().positive(),
-  slug: external_exports.string().min(1),
-  title: external_exports.string().min(1),
-  status: AdrStatus,
-  /** `YYYY-MM-DD`; null when the record carries no parseable date. */
-  date: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/).nullable(),
-  /** Numbers of the records this one supersedes (paired links, ADR-0027). */
-  supersedes: external_exports.array(external_exports.number().int().positive()),
-  /** Numbers of the records that supersede this one. */
-  superseded_by: external_exports.array(external_exports.number().int().positive()),
-  path: external_exports.string().min(1)
-});
-var AdrMalformed = external_exports.object({
-  filename: external_exports.string().min(1),
-  /** Filename number when the `NNNN-` prefix was still parseable. */
-  number: external_exports.number().int().positive().nullable(),
-  reason: external_exports.string().min(1)
-});
-external_exports.object({
-  dir: external_exports.string().min(1),
-  records: external_exports.array(AdrRecord),
-  counts: external_exports.record(AdrStatus, external_exports.number().int().nonnegative()),
-  malformed: external_exports.array(AdrMalformed)
-});
-var AdrAuditKind = external_exports.enum([
-  "malformed",
-  "invalid-status",
-  "duplicate-number",
-  "numbering-hole",
-  "dangling-reference",
-  "broken-supersede-pair",
-  "placeholder-residue",
-  "stale-index"
-]);
-var AdrAuditFinding = external_exports.object({
-  kind: AdrAuditKind,
-  /** Errors fail the audit; warnings inform without failing it. */
-  severity: external_exports.enum(["error", "warning"]),
-  message: external_exports.string().min(1),
-  /** Record number the finding points at; null for corpus-level findings. */
-  number: external_exports.number().int().positive().nullable(),
-  path: external_exports.string().nullable()
-});
-external_exports.object({
-  dir: external_exports.string().min(1),
-  /** Parsed records + malformed files = every corpus file the audit saw. */
-  checked: external_exports.number().int().nonnegative(),
-  findings: external_exports.array(AdrAuditFinding),
-  /** True when no error-severity finding exists. */
-  ok: external_exports.boolean()
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/spec-audit.js
-var SpecAuditKind = external_exports.enum([
-  "malformed",
-  "invalid-status",
-  "duplicate-number",
-  "numbering-hole",
-  "slug-collision",
-  "dangling-depends-on",
-  "missing-seal"
-]);
-var SpecAuditFinding = external_exports.object({
-  kind: SpecAuditKind,
-  /** Errors fail the audit; warnings inform without failing it. */
-  severity: external_exports.enum(["error", "warning"]),
-  message: external_exports.string().min(1),
-  /** The spec the finding points at; null for corpus-level findings. */
-  slug: external_exports.string().nullable(),
-  /** Ordering prefix; null for a corpus-level finding or a legacy unnumbered spec. */
-  number: external_exports.number().int().nonnegative().nullable(),
-  path: external_exports.string().nullable()
-});
-external_exports.object({
-  /** Project-root-relative resolved spec directory. */
-  dir: external_exports.string().min(1),
-  /** Parsed records + unreadable files = every corpus file the audit saw. */
-  checked: external_exports.number().int().nonnegative(),
-  findings: external_exports.array(SpecAuditFinding),
-  /** True when no error-severity finding exists. */
-  ok: external_exports.boolean()
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/links.js
-var LinkKind = external_exports.enum(["pr", "tracker", "adr", "spec", "branch", "commit", "external"]);
-var LinkRef = external_exports.object({
-  kind: LinkKind,
-  label: external_exports.string().min(1),
-  url: external_exports.string().url().optional(),
-  ref: external_exports.string().optional()
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/task.js
-var TaskType2 = external_exports.enum(["bug", "feature", "chore", "spike"]);
-var StatusRole2 = external_exports.enum(["todo", "wip", "review", "done", "blocked"]);
-var TaskStatusRef = external_exports.object({
-  key: external_exports.string().min(1),
-  role: StatusRole2
-});
-var TrackerId2 = external_exports.string().regex(/^[A-Z]+-\d+$/, "expected SHORT-123 format");
-var PrState = external_exports.enum(["open", "merged", "closed"]);
-var PrRef = external_exports.object({
-  url: external_exports.string().url(),
-  number: external_exports.number().int().positive().optional(),
-  state: PrState.optional()
-});
-var TaskCard = external_exports.object({
-  id: external_exports.string().regex(/^\d{3}$/, "zero-padded 3-digit id"),
-  type: TaskType2,
-  status: TaskStatusRef,
-  title: external_exports.string().min(1),
-  branch: external_exports.string(),
-  tracker_id: TrackerId2.optional(),
-  /** Derived from `tracker_id` + config template; `null` when unconfigured. */
-  tracker_url: external_exports.string().url().nullable(),
-  /** Stored field written by the `task` tool's `link-pr` action (ADR-0025).
-   *  `null` when no PR exists yet; never live-resolved. */
-  pr: PrRef.nullable(),
-  /** Slug of the pipeline spec backing this task, when one exists. */
-  spec_slug: external_exports.string().optional(),
-  created: external_exports.string().datetime(),
-  updated: external_exports.string().datetime()
-});
-TaskCard.extend({
-  body_markdown: external_exports.string()
-});
-external_exports.object({
-  tasks: external_exports.array(TaskCard),
-  counts: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()),
-  role_counts: external_exports.record(StatusRole2, external_exports.number().int().nonnegative())
-});
-external_exports.object({
-  tasks: external_exports.array(TaskCard)
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/summary.js
-var OracleKind = external_exports.enum(["test", "command", "prose-review"]);
-var AcOutcome = external_exports.object({
-  id: external_exports.string().regex(/^AC\d+$/i, "criterion id like AC1"),
-  statement: external_exports.string().min(1),
-  oracle_kind: OracleKind,
-  oracle_ref: external_exports.string().optional(),
-  outcome: external_exports.enum(["pass", "fail", "unknown"])
-});
-var GateName = external_exports.enum(["test", "lint", "typecheck", "build"]);
-var GateOutcome = external_exports.object({
-  name: GateName,
-  status: external_exports.enum(["pass", "fail", "skip"]),
-  detail: external_exports.string().optional()
-});
-var CommitRef = external_exports.object({ sha: external_exports.string(), subject: external_exports.string() });
-var LessonRef = external_exports.object({ id: external_exports.string(), title: external_exports.string() });
-external_exports.object({
-  slug: external_exports.string(),
-  title: external_exports.string(),
-  status: external_exports.string(),
-  acceptance: external_exports.array(AcOutcome),
-  gates: external_exports.array(GateOutcome),
-  commits: external_exports.array(CommitRef),
-  lessons: external_exports.array(LessonRef),
-  links: external_exports.array(LinkRef)
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/handoff.js
-var HandoffCard = external_exports.object({
-  id: external_exports.string().regex(/^\d{3}$/, "zero-padded 3-digit id"),
-  slug: external_exports.string(),
-  objective: external_exports.string().min(1),
-  branch: external_exports.string(),
-  base: external_exports.string().optional(),
-  pr_url: external_exports.string().url().nullable(),
-  spec_slug: external_exports.string().optional(),
-  created: external_exports.string().datetime()
-});
-var HandoffDetail = HandoffCard.extend({
-  continue_prompt: external_exports.string(),
-  body_markdown: external_exports.string()
-});
-external_exports.object({
-  handoffs: external_exports.array(HandoffCard)
-});
-external_exports.object({
-  handoffs: external_exports.array(HandoffDetail)
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/lessons.js
-var LessonsStats = external_exports.object({
-  total: external_exports.number().int().nonnegative(),
-  by_type: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()),
-  by_tag: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative())
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/audit.js
-var Severity2 = external_exports.enum(["critical", "high", "medium", "low", "info"]);
-var AuditKind2 = external_exports.enum([
-  "scan",
-  "secrets",
-  "deps",
-  "iac",
-  "ci",
-  "threat-model",
-  "compliance",
-  "pentest",
-  "gate",
-  "fix"
-]);
-var Finding = external_exports.object({
-  id: external_exports.string(),
-  severity: Severity2,
-  title: external_exports.string().min(1),
-  /** Taxonomy ref, e.g. `OWASP A01:2025` or `CWE-89`. */
-  category: external_exports.string(),
-  file: external_exports.string().optional(),
-  line: external_exports.number().int().positive().optional(),
-  evidence: external_exports.string().optional(),
-  remediation: external_exports.string().optional(),
-  links: external_exports.array(LinkRef).optional()
-});
-var AuditReport = external_exports.object({
-  kind: AuditKind2,
-  scanned_at: external_exports.string().datetime(),
-  target: external_exports.string().optional(),
-  summary: external_exports.record(Severity2, external_exports.number().int().nonnegative()),
-  findings: external_exports.array(Finding)
-});
-external_exports.object({
-  reports: external_exports.array(AuditReport)
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/refactor.js
-var RefactorEffort = external_exports.enum(["trivial", "small", "medium", "large"]);
-var RefactorEvidence = external_exports.object({
-  file: external_exports.string().min(1),
-  line: external_exports.number().int().positive().optional(),
-  /** The measurable signal or short note tied to this location (e.g. "changed 47× in 12 mo"). */
-  note: external_exports.string().optional()
-});
-external_exports.object({
-  /** Register id, report-scoped (`F1`, `F2`, …). */
-  id: external_exports.string().regex(/^F\d+$/, "register id like F1"),
-  title: external_exports.string().min(1),
-  severity: Severity2,
-  effort: RefactorEffort,
-  /** Every finding is evidenced — at least one location. */
-  evidence: external_exports.array(RefactorEvidence).min(1),
-  /** Suggested refactoring direction, one or two lines. */
-  direction: external_exports.string().min(1),
-  /** Source report path relative to the project root, e.g. `.marvin/refactor/001-audit-core.md`. */
-  source_report: external_exports.string().min(1)
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/report.js
-var ReportGroup = external_exports.enum(["security", "refactor", "task", "handoff", "critique"]);
-var ReportBodyKind = external_exports.enum(["findings", "checks", "document"]);
-var ReportEffort = external_exports.enum(["S", "M", "L"]);
-var TriageState2 = external_exports.enum(["new", "persisting", "regressed"]);
-var ReportFinding = Finding.extend({
-  category: external_exports.string().optional(),
-  effort: ReportEffort.optional(),
-  /** Suggested refactoring direction (refactor registers). */
-  direction: external_exports.string().optional(),
-  /** Ready-to-run continuation command, supplied by the tool as data. */
-  fixCommand: external_exports.string().optional(),
-  /**
-   * Server-computed identity — sha256 over kind, path, category and title slug,
-   * first 16 hex chars. Deliberately excludes the line number: folding it in
-   * would make every finding below an unrelated insertion look new.
-   */
-  fingerprint: external_exports.string(),
-  /** Filled by the reconciliation pass only — absent means "not reconciled". */
-  firstSeen: external_exports.string().datetime().optional(),
-  /** Filled by the reconciliation pass only — absent means "not reconciled". */
-  state: TriageState2.optional()
-});
-var FindingsBody = external_exports.object({
-  findings: external_exports.array(ReportFinding),
-  /** How many further findings the source file holds beyond this list. */
-  truncated: external_exports.number().int().nonnegative().optional()
-});
-var ReportCheckStatus = external_exports.enum(["pass", "fail", "pending"]);
-var ChecksBody = external_exports.object({
-  checks: external_exports.array(external_exports.object({
-    name: external_exports.string().min(1),
-    status: ReportCheckStatus,
-    note: external_exports.string().optional()
-  }))
-});
-var DocumentBody = external_exports.object({
-  markdown: external_exports.string()
-});
-var ReportBody = external_exports.union([FindingsBody, ChecksBody, DocumentBody]);
-var FindingsSummary = external_exports.object({
-  kind: external_exports.literal("findings"),
-  counts: external_exports.object({
-    critical: external_exports.number().int().nonnegative(),
-    high: external_exports.number().int().nonnegative(),
-    medium: external_exports.number().int().nonnegative(),
-    low: external_exports.number().int().nonnegative()
-  })
-});
-var ChecksSummary = external_exports.object({
-  kind: external_exports.literal("checks"),
-  done: external_exports.number().int().nonnegative(),
-  total: external_exports.number().int().nonnegative(),
-  failed: external_exports.number().int().nonnegative()
-});
-var DocumentSummary = external_exports.object({
-  kind: external_exports.literal("document"),
-  tag: external_exports.string().min(1)
-});
-var ReportSummary = external_exports.discriminatedUnion("kind", [
-  FindingsSummary,
-  ChecksSummary,
-  DocumentSummary
-]);
-var ReportEnvelope = external_exports.object({
-  /** Stable key — the project-relative path, e.g. `.marvin/security/scan-report.md`. */
-  id: external_exports.string().min(1),
-  group: ReportGroup,
-  kind: ReportBodyKind,
-  title: external_exports.string().min(1),
-  /** Project-relative source file path. */
-  path: external_exports.string().min(1),
-  /** Producing command, e.g. `sec-scan`. */
-  generatedBy: external_exports.string().min(1),
-  /** ISO timestamp — the source file's mtime. */
-  generatedAt: external_exports.string().datetime(),
-  /** Server-computed freshness verdict (the widget renders, never decides). */
-  stale: external_exports.boolean(),
-  summary: ReportSummary,
-  body: ReportBody,
-  links: external_exports.array(LinkRef).default([]),
-  /** Ready-to-run regeneration command, e.g. `/marvin:sec-scan`. */
-  rerunCommand: external_exports.string().optional()
-});
-external_exports.object({
-  reports: external_exports.array(ReportEnvelope),
-  /** Deep-link: envelope id to pre-select in the widget. */
-  selected: external_exports.string().optional()
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/help.js
-var HelpServer = external_exports.object({
-  name: external_exports.string().min(1),
-  enabled: external_exports.boolean()
-});
-var HelpStatus = external_exports.object({
-  key: external_exports.string().min(1),
-  role: StatusRole2,
-  count: external_exports.number().int().nonnegative()
-});
-var HelpGroup = external_exports.object({
-  group: external_exports.string().min(1),
-  blurb: external_exports.string()
-});
-var HelpCommand = external_exports.object({
-  group: external_exports.string().min(1),
-  name: external_exports.string().min(1),
-  blurb: external_exports.string(),
-  description: external_exports.string(),
-  example: external_exports.string().optional(),
-  phrases: external_exports.array(external_exports.string()),
-  human: external_exports.boolean()
-});
-external_exports.object({
-  version: external_exports.string(),
-  slogan: external_exports.string(),
-  project: external_exports.string(),
-  git: external_exports.object({
-    branch: external_exports.string().nullable(),
-    base_branch: external_exports.string(),
-    has_git: external_exports.boolean(),
-    has_gh: external_exports.boolean()
-  }),
-  statuses: external_exports.array(HelpStatus),
-  artifacts: external_exports.object({
-    specs: external_exports.number().int().nonnegative(),
-    handoffs: external_exports.number().int().nonnegative(),
-    audits: external_exports.number().int().nonnegative(),
-    lessons: external_exports.number().int().nonnegative()
-  }),
-  servers: external_exports.array(HelpServer),
-  groups: external_exports.array(HelpGroup),
-  commands: external_exports.array(HelpCommand)
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/critique.js
-external_exports.enum([
-  "PASS",
-  "PASS WITH WARNINGS",
-  "BLOCK",
-  "NEEDS_CONTEXT",
-  "UNABLE"
-]);
-var TerminalVerdict = external_exports.enum(["PASS", "PASS WITH WARNINGS", "BLOCK", "UNABLE"]);
-var AxisVerdict = external_exports.object({
-  verdict: TerminalVerdict,
-  blockers: external_exports.number().int().nonnegative(),
-  warnings: external_exports.number().int().nonnegative()
-});
-var CritiqueCritic = external_exports.enum(["marvin-tm-spec-critic", "marvin-tm-diff-critic"]);
-var CritiqueInability = external_exports.object({
-  blocker: external_exports.string().min(1),
-  attempted: external_exports.string().min(1),
-  recommendation: external_exports.string().min(1)
-});
-external_exports.object({
-  critic: CritiqueCritic,
-  /** The spec slug this critique belongs to — non-empty, always. */
-  subject: external_exports.string().min(1).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "subject must be a spec slug"),
-  judged_at: external_exports.string().datetime(),
-  compliance: AxisVerdict,
-  quality: AxisVerdict,
-  inability: CritiqueInability.optional()
-}).superRefine((value, ctx) => {
-  const unable = value.compliance.verdict === "UNABLE" || value.quality.verdict === "UNABLE";
-  if (unable && !value.inability) {
-    ctx.addIssue({
-      code: external_exports.ZodIssueCode.custom,
-      path: ["inability"],
-      message: "an UNABLE axis requires an inability object (blocker, attempted, recommendation)"
-    });
-  }
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/metrics.js
-var Slug = external_exports.string().min(1).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "slug must be kebab-case");
-var MetricEventKind = external_exports.enum([
-  "fix-round",
-  "spec-gap",
-  "open-item",
-  "critic-dispatch",
-  "critic-verdict",
-  "gate-call"
-]);
-var MetricEventSource = external_exports.enum([
-  "task-start",
-  "task-implement",
-  "task-deliver",
-  "marvin-tm-executor"
-]);
-var FixLoop = external_exports.enum(["verify-gate", "critic", "red-green"]);
-var OpenItemClassification = external_exports.enum(["deferred", "blocked"]);
-var DorVerdict = external_exports.enum(["PASS", "PASS WITH WARNINGS", "FAIL"]);
-var MetricGate = external_exports.enum(["dor"]);
-var MetricEventShape2 = external_exports.object({
-  slug: Slug,
-  source: MetricEventSource,
-  /** The writer's own step id — `"7F"`, `"8B"`, `"6F"`, `"fix-cycle"`, `"§3"`. */
-  step: external_exports.string().min(1),
-  kind: MetricEventKind,
-  /** The seal in force, when the writer knows one. */
-  contract_sha: external_exports.string().nullable().optional(),
-  /** ISO 8601, stamped by the tool. */
-  at: external_exports.string().datetime(),
-  /** One line, where the kind carries one. Never a credential, token or customer datum. */
-  detail: external_exports.string().min(1).optional(),
-  // fix-round
-  loop: FixLoop.optional(),
-  round: external_exports.number().int().positive().optional(),
-  // open-item
-  classification: OpenItemClassification.optional(),
-  // critic-dispatch / critic-verdict
-  critic: CritiqueCritic.optional(),
-  /** The dispatch number for this critic on this task; a NEEDS_CONTEXT re-dispatch reuses it. */
-  pass: external_exports.number().int().positive().optional(),
-  /** A `TerminalVerdict` on a `critic-verdict`, a `DorVerdict` on a `gate-call`. */
-  verdict: external_exports.string().min(1).optional(),
-  blockers: external_exports.number().int().nonnegative().optional(),
-  warnings: external_exports.number().int().nonnegative().optional(),
-  // gate-call
-  gate: MetricGate.optional(),
-  /** The call number for this gate on this task, incremented per re-run. */
-  call: external_exports.number().int().positive().optional()
-});
-var REQUIRED_EVENT_FIELDS2 = {
-  "fix-round": ["loop", "round"],
-  "spec-gap": ["detail"],
-  "open-item": ["classification", "detail"],
-  "critic-dispatch": ["critic", "pass"],
-  "critic-verdict": ["critic", "pass", "verdict", "blockers", "warnings"],
-  "gate-call": ["gate", "call", "verdict"]
-};
-MetricEventShape2.superRefine((value, ctx) => {
-  for (const field of REQUIRED_EVENT_FIELDS2[value.kind]) {
-    if (value[field] === void 0 || value[field] === null) {
-      ctx.addIssue({
-        code: external_exports.ZodIssueCode.custom,
-        path: [field],
-        message: `a ${value.kind} event requires ${field}`
-      });
-    }
-  }
-  if (value.kind === "critic-verdict" && value.verdict !== void 0) {
-    if (!TerminalVerdict.safeParse(value.verdict).success) {
-      ctx.addIssue({
-        code: external_exports.ZodIssueCode.custom,
-        path: ["verdict"],
-        message: `a critic-verdict records a terminal verdict: ${TerminalVerdict.options.join(" | ")}`
-      });
-    }
-  }
-  if (value.kind === "gate-call" && value.verdict !== void 0) {
-    if (!DorVerdict.safeParse(value.verdict).success) {
-      ctx.addIssue({
-        code: external_exports.ZodIssueCode.custom,
-        path: ["verdict"],
-        message: `a gate-call records the gate's verdict: ${DorVerdict.options.join(" | ")}`
-      });
-    }
-  }
-});
-var SourcePresence = external_exports.enum(["present", "absent"]);
-var MetricsSources = external_exports.object({
-  spec: SourcePresence,
-  progress: SourcePresence,
-  oracles: SourcePresence,
-  verify_journal: SourcePresence,
-  verify_result: SourcePresence,
-  critique: SourcePresence,
-  events: SourcePresence,
-  git: SourcePresence
-});
-var NullableMs = external_exports.number().nullable();
-var NullableInt = external_exports.number().int().nullable();
-var CriticDispatchMs = external_exports.object({
-  critic: CritiqueCritic,
-  pass: external_exports.number().int().positive(),
-  ms: external_exports.number()
-});
-var TaskMetricsTime = external_exports.object({
-  /** T1 — step 1.5 to the last task-start step. */
-  intake_ms: NullableMs,
-  /** T2 — step 2.5 to the last recorded criterion. */
-  implement_ms: NullableMs,
-  /** T3 — the last recorded criterion to the first green full verification run. */
-  first_green_ms: NullableMs,
-  /** T4 — T1 + T2 + T3, null when any addend is null. */
-  active_ms: NullableMs,
-  /** T5 — wallClockMs / sumOfGatesMs of the final run. */
-  gate_efficiency: external_exports.number().nullable(),
-  /** T6 — each criterion's latest oracle run at the current seal. */
-  oracle_ms: external_exports.array(external_exports.object({ criterion: external_exports.string().min(1), ms: external_exports.number() })),
-  /** T7 — each gate of the final run. */
-  gate_ms: external_exports.array(external_exports.object({ gate: external_exports.string().min(1), ms: external_exports.number() })),
-  /** T8 — inside critic dispatches, per (critic, pass) pair and in total. */
-  critic_ms: external_exports.object({ total: NullableMs, dispatches: external_exports.array(CriticDispatchMs) })
-});
-var OracleStrength = external_exports.object({
-  criteria: external_exports.number().int().nonnegative(),
-  executable: external_exports.number().int().nonnegative(),
-  share: external_exports.number()
-});
-var RedGreenCompleteness = external_exports.object({
-  criteria: external_exports.number().int().nonnegative(),
-  proven: external_exports.number().int().nonnegative(),
-  share: external_exports.number()
-});
-var CriticAxes = external_exports.object({ compliance: AxisVerdict, quality: AxisVerdict });
-var TaskMetricsQuality = external_exports.object({
-  /**
-   * Q1 — changed files against the base minus the contract's declared paths.
-   * `changed` counts every judged file, exempt ones included; `undeclared` is
-   * what remains after the declared and the exempt are removed.
-   */
-  scope_drift: external_exports.object({
-    declared: external_exports.number().int().nonnegative(),
-    changed: external_exports.number().int().nonnegative(),
-    undeclared: external_exports.array(external_exports.string().min(1)),
-    /**
-     * Changed files the contract did not declare that matched a
-     * `scope.exempt` pattern — by-products, removed from `undeclared`
-     * (ADR-0045). Null when the project configures no `scope.exempt`: the
-     * source is absent, so no count of zero is claimed. Missing on records
-     * rolled up before the field existed; a reader treats that as null.
-     */
-    exempt: external_exports.array(external_exports.string().min(1)).nullable().optional()
-  }).nullable(),
-  /** Q2 — criteria with an executable (test or command) oracle. */
-  oracle_strength: OracleStrength.nullable(),
-  /** Q3 — bugfix only: criteria with a red→green pair at the current seal. */
-  red_green: RedGreenCompleteness.nullable(),
-  /** Q4 — gates recorded `not-run` in the final run. */
-  not_run: external_exports.object({
-    gates: external_exports.number().int().nonnegative(),
-    not_run: external_exports.number().int().nonnegative(),
-    share: external_exports.number()
-  }).nullable(),
-  /** Q5 — ALLOW decisions taken over stale evidence through `allowStale`. */
-  freshness_waivers: NullableInt,
-  /** Q6 — both axes of each critic's newest receipt. */
-  critics: external_exports.object({ spec: CriticAxes.nullable(), diff: CriticAxes.nullable() }),
-  /** Q7 — SPEC GAPs recorded. */
-  spec_gaps: NullableInt,
-  /** Q8 — items left open at a loop's limit, by classification. */
-  open_items: external_exports.object({ deferred: external_exports.number().int().nonnegative(), blocked: external_exports.number().int().nonnegative() }).nullable(),
-  /** Q9 — whether the DoR gate passed on its first call. */
-  dor_first_call: external_exports.boolean().nullable(),
-  /** Q10 — the resolution rung of each criterion's latest oracle run; `unresolved` counts a null source. */
-  oracle_resolution: external_exports.object({
-    by_source: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()),
-    unresolved: external_exports.number().int().nonnegative()
-  }).nullable(),
-  /**
-   * Q13/Q14 — the spec's size at roll-up time (ADR-0046): UTF-8 bytes, words,
-   * and the budget `3 KB + 400 B per file + 500 B per criterion` its contract
-   * earns (null when the contract is unusable). Null when no spec was read.
-   * Missing on records rolled up before the field existed; a reader treats that
-   * as null.
-   */
-  spec_size: external_exports.object({
-    bytes: external_exports.number().int().nonnegative(),
-    words: external_exports.number().int().nonnegative(),
-    budget: external_exports.number().int().positive().nullable()
-  }).nullable().optional()
-});
-var TaskMetricsRework = external_exports.object({
-  /** R1 — distinct non-null seals recorded in the progress journal. */
-  seals: NullableInt,
-  /** R1 — `seals - 1`, floored at zero. */
-  reseals: NullableInt,
-  /** R2 — the highest pass number each critic reached. */
-  critic_passes: external_exports.object({ spec: NullableInt, diff: NullableInt }),
-  /** R3 — fix-cycle rounds spent, per loop. */
-  fix_rounds: external_exports.object({
-    verify_gate: external_exports.number().int().nonnegative(),
-    critic: external_exports.number().int().nonnegative(),
-    red_green: external_exports.number().int().nonnegative()
-  }).nullable(),
-  /** R4 — verification runs before the first green full run. */
-  runs_before_green: NullableInt,
-  /**
-   * R5 — did a critic's highest DISPATCH pass exceed its budget (two for the
-   * spec critic, one on the light tier, three for the diff critic)? Null per
-   * critic when no dispatch of it was recorded. Missing on records rolled up
-   * before the field existed; a reader treats that as null.
-   */
-  critic_budget_exceeded: external_exports.object({ spec: external_exports.boolean().nullable(), diff: external_exports.boolean().nullable() }).optional()
-});
-var TaskMetrics = external_exports.object({
-  slug: Slug,
-  contract_sha: external_exports.string().nullable(),
-  type: external_exports.string().nullable(),
-  risk: external_exports.string().nullable(),
-  breaking: external_exports.boolean().nullable(),
-  spike_required: external_exports.boolean().nullable(),
-  created: external_exports.string().nullable(),
-  /** ISO 8601, when the block was derived. */
-  rolled_up_at: external_exports.string().datetime(),
-  head_sha: external_exports.string().nullable(),
-  base_branch: external_exports.string().min(1),
-  sources: MetricsSources,
-  time: TaskMetricsTime,
-  quality: TaskMetricsQuality,
-  rework: TaskMetricsRework,
-  notes: external_exports.array(external_exports.string())
-});
-var SeriesStat = external_exports.object({
-  count: external_exports.number().int().nonnegative(),
-  mean: external_exports.number().nullable(),
-  median: external_exports.number().nullable(),
-  max: external_exports.number().nullable()
-});
-var MetricsSeriesCoverage = external_exports.object({
-  /** Record files considered after the filters. */
-  records: external_exports.number().int().nonnegative(),
-  /** Records with at least one terminal block. */
-  rolled_up: external_exports.number().int().nonnegative(),
-  /** Records with live events and no terminal block — recorded, not rolled up. */
-  events_only: external_exports.number().int().nonnegative(),
-  /**
-   * Records holding neither a terminal block nor a live event — a file the seal
-   * anchor created for a run that then recorded nothing (ADR-0044). Without this
-   * bucket such a record is counted in `records` and in neither of the two above,
-   * so the coverage line silently loses it.
-   */
-  empty: external_exports.number().int().nonnegative(),
-  shipped_specs: external_exports.number().int().nonnegative().nullable(),
-  shipped_with_record: external_exports.number().int().nonnegative().nullable()
-});
-var SeriesRecordRow = external_exports.object({
-  slug: Slug,
-  filename: external_exports.string().min(1),
-  type: external_exports.string().nullable(),
-  rolled_up_at: external_exports.string().nullable(),
-  active_ms: external_exports.number().nullable(),
-  events: external_exports.number().int().nonnegative()
-});
-var EscapedDefects = external_exports.object({
-  by_spec: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()),
-  pairs: external_exports.array(external_exports.object({ bugfix: Slug, credited: external_exports.array(Slug) }))
-});
-external_exports.object({
-  generated_at: external_exports.string().datetime(),
-  /** Project-relative metrics directory. */
-  dir: external_exports.string().min(1),
-  filters: external_exports.object({
-    type: external_exports.string().nullable(),
-    since: external_exports.string().nullable(),
-    slug: external_exports.string().nullable()
-  }),
-  coverage: MetricsSeriesCoverage,
-  time: external_exports.record(external_exports.string(), SeriesStat),
-  quality: external_exports.record(external_exports.string(), SeriesStat),
-  rework: external_exports.record(external_exports.string(), SeriesStat),
-  /** Null when there is no spec corpus to join. */
-  escaped_defects: EscapedDefects.nullable(),
-  records: external_exports.array(SeriesRecordRow),
-  /** `slug` mode only: the one record's last terminal block. */
-  record: TaskMetrics.nullable()
-});
-var MetricsSummary = external_exports.object({
-  records: external_exports.number().int().nonnegative(),
-  rolled_up: external_exports.number().int().nonnegative(),
-  /**
-   * Records the seal anchor created that nothing has written to (ADR-0044). It
-   * sits beside `records` for one reason: without it the dashboard's record
-   * total reads as "tasks measured" while counting empty files.
-   */
-  empty: external_exports.number().int().nonnegative(),
-  newest: external_exports.object({ slug: Slug, rolled_up_at: external_exports.string().min(1) }).nullable(),
-  median_active_ms: external_exports.number().nullable(),
-  median_spec_gaps: external_exports.number().nullable()
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/dashboard.js
-var GateCommands2 = external_exports.object({
-  test: external_exports.string().min(1).optional(),
-  lint: external_exports.string().min(1).optional(),
-  typecheck: external_exports.string().min(1).optional(),
-  build: external_exports.string().min(1).optional()
-});
-var StatusDef2 = external_exports.object({
-  key: external_exports.string().min(1),
-  role: StatusRole2,
-  /** Exact remote workflow name; filled at tracker-connection time. */
-  tracker_status: external_exports.string().optional()
-});
-var VerificationFreshness = external_exports.object({
-  exists: external_exports.boolean(),
-  /** Whole days since the last write; null when the file does not exist. */
-  age_days: external_exports.number().int().nonnegative().nullable()
-});
-var AdrCorpusSummary = external_exports.object({
-  /** Resolved corpus directory, project-root-relative. */
-  dir: external_exports.string().min(1),
-  total: external_exports.number().int().nonnegative(),
-  counts: external_exports.record(AdrStatus, external_exports.number().int().nonnegative()),
-  /** Files the tolerant parser could not read (surfaced, never dropped). */
-  malformed: external_exports.number().int().nonnegative()
-});
-var UsageTopEntry = external_exports.object({
-  kind: external_exports.enum(["prompt", "tool"]),
-  name: external_exports.string().min(1),
-  count: external_exports.number().int().positive()
-});
-var UsageSummary = external_exports.object({
-  /** Well-formed events read from the log (malformed lines are skipped). */
-  events: external_exports.number().int().nonnegative(),
-  /** ISO timestamps of the first and last events; null while the log is empty. */
-  window: external_exports.object({ from: external_exports.string(), to: external_exports.string() }).nullable(),
-  /** Most-invoked prompts/tools, descending. */
-  top: external_exports.array(UsageTopEntry)
-});
-var DashboardSpec = external_exports.object({
-  slug: external_exports.string().min(1),
-  title: external_exports.string().min(1),
-  id: external_exports.string().optional()
-});
-var DashboardHandoff = external_exports.object({
-  slug: external_exports.string().min(1),
-  objective: external_exports.string().min(1),
-  /** Whole days since the handoff was written; null when the age is unknown. */
-  age_days: external_exports.number().int().nonnegative().nullable()
-});
-var DashboardAuditArea = external_exports.object({
-  /** Whole days since the newest report in the area; null when none exists. */
-  scanned_age_days: external_exports.number().int().nonnegative().nullable(),
-  total: external_exports.number().int().nonnegative(),
-  by_severity: external_exports.record(Severity2, external_exports.number().int().nonnegative()),
-  /** Filename of the newest report in the area, when one exists. */
-  newest_report: external_exports.string().min(1).optional()
-});
-var DashboardAudits = external_exports.object({
-  security: DashboardAuditArea.nullable(),
-  refactor: DashboardAuditArea.nullable()
-});
-external_exports.object({
-  version: external_exports.string(),
-  paths: external_exports.object({
-    project: external_exports.string(),
-    tasks_dir: external_exports.string(),
-    config_path: external_exports.string()
-  }),
-  config: external_exports.object({
-    base_branch: external_exports.string(),
-    tracker_url_template: external_exports.string().nullable(),
-    gates: GateCommands2.optional(),
-    statuses: external_exports.array(StatusDef2)
-  }),
-  board_counts: external_exports.record(external_exports.string(), external_exports.number().int().nonnegative()),
-  board_role_counts: external_exports.record(StatusRole2, external_exports.number().int().nonnegative()),
-  git: external_exports.object({
-    has_git: external_exports.boolean(),
-    has_gh: external_exports.boolean(),
-    branch: external_exports.string().nullable()
-  }),
-  artifacts: external_exports.object({
-    specs: external_exports.number().int().nonnegative(),
-    handoffs: external_exports.number().int().nonnegative(),
-    audits: external_exports.number().int().nonnegative(),
-    lessons: external_exports.number().int().nonnegative(),
-    /** ADR-0030 extension — emitted by the `dashboard` tool. */
-    verification: VerificationFreshness.optional()
-  }),
-  command_groups: external_exports.array(external_exports.object({ group: external_exports.string(), count: external_exports.number().int().nonnegative() })),
-  // ── whole-toolbox sections (ADR-0030) — optional so the `help` tool's
-  // narrower payload keeps conforming; the `dashboard` tool emits them all.
-  adr: AdrCorpusSummary.optional(),
-  /** Lessons-store statistics (the shared `LessonsStats`, ADR-0028). */
-  lessons: LessonsStats.optional(),
-  usage: UsageSummary.optional(),
-  // ── v2 sections (ADR-0024 data-first staging) — optional, so a v1-narrow
-  // producer keeps conforming (ADR-0030); the reworked `dashboard` tool emits them.
-  /** Configured MCP servers with their enabled state (reused `HelpServer`). */
-  servers: external_exports.array(HelpServer).optional(),
-  /** Current-work digest: active board cards (full `TaskCard`s) + pipeline specs. */
-  current_tasks: external_exports.object({ board: external_exports.array(TaskCard), specs: external_exports.array(DashboardSpec) }).optional(),
-  /** Recent session-continuation handoffs, newest first. */
-  handoffs: external_exports.array(DashboardHandoff).optional(),
-  /** Audit findings by severity per area (security / refactor). */
-  audits: DashboardAudits.optional(),
-  /**
-   * The task-metrics series in one line (ADR-0043 §5): record and roll-up
-   * counts, the newest record, the median active time and spec gaps per task.
-   * Optional and additive — the widget and the site's embeds are untouched
-   * until a later pass renders it.
-   */
-  metrics: MetricsSummary.optional()
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/provenance.js
-external_exports.object({
-  /** `git rev-parse HEAD` at collection time. */
-  head_sha: external_exports.string().nullable(),
-  /** The checked-out branch; recorded for the human, decides nothing. */
-  branch: external_exports.string().nullable(),
-  /** Whether any tracked or untracked path outside `.marvin/` differed from HEAD. */
-  dirty: external_exports.boolean().nullable(),
-  /**
-   * 16 hex of a sha256 over a structural path list — one line per changed or
-   * untracked path, carrying its status and git's content id for the
-   * working-tree bytes. Never patch text: the input is O(paths changed), so it
-   * cannot outgrow a pipe buffer, and it still moves on an edit that leaves the
-   * line counts identical.
-   */
-  worktree_digest: external_exports.string().nullable(),
-  /** ISO-8601 collection timestamp. */
-  generated_at: external_exports.string()
-});
-
-// ../../../../packages/marvin-mcp-shared/dist/contracts/hunt.js
-var HUNT_STATE_VERSION = 1;
-var HuntCheck = external_exports.enum(["code", "user-behavior", "ux", "design"]);
-var FindingClass = external_exports.enum([
-  "bug",
-  "ux-issue",
-  "design-deviation",
-  "a11y",
-  "perf",
-  "spec-drift",
-  "risk"
-]);
-var HuntSeverity = external_exports.enum(["critical", "high", "medium", "low"]);
-var HuntConfidence = external_exports.enum(["confirmed", "high", "medium", "low"]);
-var FindingStatus = external_exports.enum([
-  "candidate",
-  "confirmed",
-  "rejected",
-  "suspected",
-  "flaky",
-  "fixed",
-  "ticketed",
-  "deferred",
-  "wont-fix",
-  "regressed"
-]);
-var VerdictStage = external_exports.enum(["skeptic", "referee", "prove", "human"]);
-var VerdictRuling = external_exports.enum([
-  "upheld",
-  "dismissed",
-  "red",
-  "green",
-  "flaky",
-  "confirm",
-  "reject",
-  "wont-fix"
-]);
-var FailureKind = external_exports.enum(["real-defect", "test-drift", "environment", "data"]);
-var TestCoverage = external_exports.enum(["covered", "partial", "wrong-assertion", "none"]);
-var RelPath = external_exports.string().min(1).refine((p) => !p.startsWith("/") && !/^[A-Za-z]:[\\/]/.test(p) && !p.split(/[\\/]/).includes(".."), {
-  message: "must be a repository-relative path without '..'"
-});
-var HuntFileRef = external_exports.object({
-  path: RelPath,
-  line: external_exports.number().int().min(1).optional(),
-  end_line: external_exports.number().int().min(1).optional()
-}).strict();
-var FindingLocation = external_exports.object({
-  files: external_exports.array(HuntFileRef).default([]),
-  route: external_exports.string().min(1).optional(),
-  flow: external_exports.string().min(1).optional(),
-  step: external_exports.string().min(1).optional(),
-  component: external_exports.string().min(1).optional(),
-  token: external_exports.string().min(1).optional()
-}).strict();
-var EvidenceKind = external_exports.enum([
-  "test-output",
-  "trace",
-  "screenshot",
-  "recording",
-  "console",
-  "network",
-  "log",
-  "code"
-]);
-var Evidence = external_exports.object({
-  kind: EvidenceKind,
-  /** Repository-relative, normally under `.marvin/hunt/evidence/<finding-id>/`. */
-  path: RelPath.optional(),
-  /** A short excerpt, masked of secrets and PII by the writer (NFR-09). */
-  excerpt: external_exports.string().max(4e3).optional()
-}).strict().refine((e) => e.path !== void 0 || e.excerpt !== void 0, {
-  message: "evidence needs a path or an excerpt"
-});
-var ClaimReproduction = external_exports.object({
-  steps: external_exports.array(external_exports.string().min(1)).default([]),
-  /** Where the hunter suggests the reproducing test should live (CODE-E01). Never proof. */
-  proposed_test_path: RelPath.optional(),
-  /** CODE-E04: the input or state sequence that reaches the defect, and why guards do not stop it. */
-  path_feasibility: external_exports.string().min(1).optional()
-}).strict();
-var Reproduction = ClaimReproduction.extend({
-  /** The reproducing test a `prove` verdict ran and found on disk (CODE-E01, VER-03). */
-  test_path: RelPath.optional(),
-  /** A replayable e2e scenario (user-behavior), likewise only from a `prove` verdict. */
-  scenario: RelPath.optional()
-}).strict();
-var VerdictEntry = external_exports.object({
-  stage: VerdictStage,
-  ruling: VerdictRuling,
-  /** Which agent or person ruled; must differ from the finding's `producer` (VER-01). */
-  by: external_exports.string().min(1),
-  reasoning: external_exports.string().min(1),
-  failure_kind: FailureKind.optional(),
-  /**
-   * `prove` only: the reproducing test or scenario this ruling ran, when the claim did not
-   * carry one. The fold writes it onto the finding's `reproduction` (VER-03).
-   */
-  test_path: RelPath.optional(),
-  scenario: RelPath.optional(),
-  /**
-   * `human` only: whether the person was asked through the client and confirmed. `false` means
-   * the client could not elicit, so `by` is the caller's word alone; status and triage count it.
-   */
-  attested: external_exports.boolean().optional(),
-  at: external_exports.string().min(1),
-  run_id: external_exports.string().min(1).optional()
-}).strict();
-var FindingLinks = external_exports.object({
-  related: external_exports.array(external_exports.string().min(1)).default([]),
-  root_cause: external_exports.string().min(1).optional(),
-  duplicate_of: external_exports.string().min(1).optional(),
-  /** Board task id (`task` tool), MAR-01. */
-  task: external_exports.string().min(1).optional(),
-  commit: external_exports.string().min(1).optional(),
-  /** MAR-04: an ADR or spec the finding violates, by repository path. */
-  adr: RelPath.optional(),
-  spec: RelPath.optional()
-}).strict();
-var FindingClaim = external_exports.object({
-  check: HuntCheck,
-  class: FindingClass,
-  /** Taxonomy category id from the check's reference, e.g. `CODE-D04`. */
-  category: external_exports.string().min(1).max(64),
-  title: external_exports.string().min(1).max(160),
-  summary: external_exports.string().min(1).max(2e3),
-  location: FindingLocation,
-  expected: external_exports.string().min(1),
-  actual: external_exports.string().min(1),
-  reproduction: ClaimReproduction.default({}),
-  evidence: external_exports.array(Evidence).default([]),
-  severity: HuntSeverity,
-  /** `confirmed` is the tool's to give, through the verification protocol, never a producer's. */
-  confidence: HuntConfidence.exclude(["confirmed"]),
-  /** The named heuristic, WCAG criterion, token or component rule (VER-07). */
-  rule: external_exports.string().min(1).optional(),
-  /** VER-06: guarding code checked, framework behaviour checked, similar patterns searched. */
-  not_false_positive: external_exports.string().min(1).optional(),
-  test_coverage: TestCoverage.optional(),
-  /** Every occurrence of a systemic pattern (CODE-D25, TRI-04), beyond `location.files`. */
-  occurrences: external_exports.array(HuntFileRef).default([]),
-  /** The agent that produced the claim, e.g. `marvin-hunt-hunter`. */
-  producer: external_exports.string().min(1),
-  links: FindingLinks.default({})
-}).strict();
-var HuntFinding = FindingClaim.extend({
-  /**
-   * `BH-` plus the first eight hex digits of the fingerprint: derived, never allocated, so two
-   * branches that each record a different finding cannot mint the same id.
-   */
-  id: external_exports.string().regex(/^BH-[0-9a-f]{8,16}$/),
-  reproduction: Reproduction.default({}),
-  confidence: HuntConfidence,
-  fingerprint: external_exports.string().regex(/^[0-9a-f]{16}$/),
-  status: FindingStatus,
-  verdicts: external_exports.array(VerdictEntry).default([]),
-  first_seen_run: external_exports.string().min(1),
-  last_seen_run: external_exports.string().min(1),
-  head_sha: external_exports.string().nullable(),
-  created_at: external_exports.string().min(1),
-  updated_at: external_exports.string().min(1)
-}).strict();
-var LedgerLine = external_exports.discriminatedUnion("type", [
-  external_exports.object({
-    v: external_exports.literal(HUNT_STATE_VERSION),
-    type: external_exports.literal("finding"),
-    at: external_exports.string().min(1),
-    finding: HuntFinding
-  }).strict(),
-  external_exports.object({
-    v: external_exports.literal(HUNT_STATE_VERSION),
-    type: external_exports.literal("verdict"),
-    at: external_exports.string().min(1),
-    id: external_exports.string().min(1),
-    verdict: VerdictEntry
-  }).strict(),
-  external_exports.object({
-    v: external_exports.literal(HUNT_STATE_VERSION),
-    type: external_exports.literal("status"),
-    at: external_exports.string().min(1),
-    id: external_exports.string().min(1),
-    status: FindingStatus,
-    reason: external_exports.string().min(1),
-    run_id: external_exports.string().min(1).optional()
-  }).strict(),
-  external_exports.object({
-    v: external_exports.literal(HUNT_STATE_VERSION),
-    type: external_exports.literal("link"),
-    at: external_exports.string().min(1),
-    id: external_exports.string().min(1),
-    links: FindingLinks.partial()
-  }).strict(),
-  external_exports.object({
-    v: external_exports.literal(HUNT_STATE_VERSION),
-    type: external_exports.literal("seen"),
-    at: external_exports.string().min(1),
-    id: external_exports.string().min(1),
-    run_id: external_exports.string().min(1),
-    head_sha: external_exports.string().nullable()
-  }).strict()
-]);
-var FlowProvenance = external_exports.enum(["code", "runtime", "both", "manual"]);
-var FlowMeta = {
-  provenance: FlowProvenance,
-  confidence: external_exports.enum(["high", "medium", "low"]),
-  sources: external_exports.array(HuntFileRef).default([]),
-  /** FLW-08: a human entry, kept across regenerations. */
-  pinned: external_exports.boolean().default(false)
-};
-var ScreenState = external_exports.enum([
-  "loading",
-  "empty",
-  "populated",
-  "partial",
-  "error",
-  "offline",
-  "unauthorized",
-  "not-found",
-  "read-only"
-]);
-var FlowNode = external_exports.object({
-  id: external_exports.string().min(1),
-  route: external_exports.string().min(1),
-  params: external_exports.array(external_exports.string()).default([]),
-  guards: external_exports.array(external_exports.string()).default([]),
-  role: external_exports.string().min(1).optional(),
-  data: external_exports.array(external_exports.string()).default([]),
-  states: external_exports.array(ScreenState).default([]),
-  entry: external_exports.boolean().default(false),
-  ...FlowMeta
-}).strict();
-var Assertion = external_exports.object({
-  kind: external_exports.enum(["url", "text", "request", "db-row", "toast", "state", "other"]),
-  value: external_exports.string().min(1)
-}).strict();
-var FlowTransition = external_exports.object({
-  id: external_exports.string().min(1),
-  from: external_exports.string().min(1),
-  to: external_exports.string().min(1).optional(),
-  action: external_exports.enum([
-    "click",
-    "submit",
-    "navigate",
-    "back",
-    "refresh",
-    "deep-link",
-    "keyboard",
-    "other"
-  ]),
-  trigger: external_exports.string().min(1).optional(),
-  preconditions: external_exports.array(external_exports.string()).default([]),
-  side_effects: external_exports.array(external_exports.string()).default([]),
-  expected: external_exports.array(Assertion).default([]),
-  handler: HuntFileRef.optional(),
-  ...FlowMeta
-}).strict();
-var Journey = external_exports.object({
-  id: external_exports.string().min(1),
-  goal: external_exports.string().min(1),
-  persona: external_exports.string().min(1).optional(),
-  priority: external_exports.enum(["core", "secondary", "edge"]),
-  steps: external_exports.array(external_exports.string().min(1)).min(1),
-  ...FlowMeta
-}).strict();
-var FlowMap = external_exports.object({
-  version: external_exports.literal(HUNT_STATE_VERSION),
-  generated_at: external_exports.string().min(1).optional(),
-  run_id: external_exports.string().min(1).optional(),
-  head_sha: external_exports.string().nullable().optional(),
-  nodes: external_exports.array(FlowNode).default([]),
-  transitions: external_exports.array(FlowTransition).default([]),
-  journeys: external_exports.array(Journey).default([]),
-  /** CODE-F09: unreachable screens, orphan routes, dead handlers, links to nowhere. */
-  anomalies: external_exports.array(external_exports.string().min(1)).default([])
-}).strict();
-var CoverageEntry = external_exports.object({
-  path: RelPath,
-  last_audited_at: external_exports.string().min(1),
-  last_run: external_exports.string().min(1),
-  /** The git blob of the file when audited; a different blob now means "changed since". */
-  blob: external_exports.string().nullable(),
-  audits: external_exports.number().int().min(1),
-  findings: external_exports.number().int().min(0)
-}).strict();
-var Coverage = external_exports.object({
-  version: external_exports.literal(HUNT_STATE_VERSION),
-  files: external_exports.array(CoverageEntry).default([])
-}).strict();
-var Authority = external_exports.enum(["detect-only", "approve", "autonomous"]);
-var HuntConfig = external_exports.object({
-  version: external_exports.literal(HUNT_STATE_VERSION).default(HUNT_STATE_VERSION),
-  scope: external_exports.object({
-    /** Glob-ish path prefixes or patterns; empty means the whole repository (CFG-01). */
-    paths: external_exports.array(external_exports.string().min(1)).default([]),
-    /** Added to the default exclusions (CFG-02). */
-    exclude: external_exports.array(external_exports.string().min(1)).default([])
-  }).strict().default({}),
-  /** CFG-03; ADR-0053 sets High for code and user-behavior, Medium for ux and design. */
-  severity_floor: external_exports.object({
-    code: HuntSeverity.default("high"),
-    "user-behavior": HuntSeverity.default("high"),
-    ux: HuntSeverity.default("medium"),
-    design: HuntSeverity.default("medium")
-  }).strict().default({}),
-  /** CFG-04; detect-only by default (NFR-01), with separate switches for tickets and fixes. */
-  authority: external_exports.object({
-    mode: Authority.default("detect-only"),
-    tickets: external_exports.boolean().default(false),
-    fixes: external_exports.boolean().default(false)
-  }).strict().default({}),
-  /** CFG-08. */
-  budgets: external_exports.object({
-    max_minutes: external_exports.number().int().min(1).default(30),
-    max_rounds: external_exports.number().int().min(1).default(3),
-    max_findings_per_round: external_exports.number().int().min(1).default(25),
-    max_hotspots: external_exports.number().int().min(1).default(40),
-    batch_size: external_exports.number().int().min(1).default(8),
-    max_fixes: external_exports.number().int().min(0).default(0)
-  }).strict().default({}),
-  /** CFG-09. */
-  constraints: external_exports.object({
-    frozen_paths: external_exports.array(external_exports.string().min(1)).default([]),
-    no_public_api_breaks: external_exports.boolean().default(true)
-  }).strict().default({}),
-  /**
-   * Words that raise a file's hotspot score (CODE-P01). Matched against whole identifier
-   * segments, never substrings. Absent means the generic default list; vendor names belong here.
-   */
-  risk_terms: external_exports.array(external_exports.string().min(1)).optional(),
-  /** Hotspot ranking window in months (CODE-P01). */
-  history_months: external_exports.number().int().min(1).max(120).default(12),
-  /**
-   * CFG-05/06/07 belong to the runtime checks (phases 2–4). They are accepted and kept now so a
-   * config written ahead of those phases survives, and validated when the checks ship.
-   */
-  runtime: external_exports.record(external_exports.unknown()).optional(),
-  personas: external_exports.array(external_exports.record(external_exports.unknown())).optional(),
-  design: external_exports.record(external_exports.unknown()).optional()
-}).strict();
-var HuntScope = external_exports.object({
-  kind: external_exports.enum(["repo", "paths", "diff"]),
-  paths: external_exports.array(external_exports.string()).default([]),
-  base: external_exports.string().min(1).optional(),
-  files: external_exports.array(RelPath)
-}).strict();
-var HotspotSignals = external_exports.object({
-  churn: external_exports.number().int().min(0),
-  authors: external_exports.number().int().min(0),
-  fix_commits: external_exports.number().int().min(0),
-  lines: external_exports.number().int().min(0),
-  days_since_change: external_exports.number().int().min(0).nullable(),
-  risk_terms: external_exports.array(external_exports.string()),
-  audit: external_exports.enum(["never", "changed", "stale", "fresh"]),
-  has_test: external_exports.boolean()
-}).strict();
-var Hotspot = external_exports.object({
-  path: RelPath,
-  rank: external_exports.number().int().min(1),
-  score: external_exports.number(),
-  signals: HotspotSignals,
-  /** CODE-P07: the signals that converged on this rank, in words. */
-  why: external_exports.array(external_exports.string()),
-  batch: external_exports.number().int().min(1)
-}).strict();
-var RunStep = external_exports.object({
-  step: external_exports.string().min(1),
-  at: external_exports.string().min(1),
-  note: external_exports.string().optional(),
-  round: external_exports.number().int().min(1).optional(),
-  batch: external_exports.number().int().min(1).optional()
-}).strict();
-var HuntRun = external_exports.object({
-  version: external_exports.literal(HUNT_STATE_VERSION),
-  id: external_exports.string().regex(/^\d{8}-\d{6}-[a-z-]+$/),
-  check: external_exports.union([HuntCheck, external_exports.literal("triage")]),
-  state: external_exports.enum(["running", "finished", "abandoned"]),
-  started_at: external_exports.string().min(1),
-  finished_at: external_exports.string().min(1).optional(),
-  branch: external_exports.string().nullable(),
-  head_sha: external_exports.string().nullable(),
-  dirty: external_exports.boolean(),
-  scope: HuntScope,
-  authority: Authority,
-  baseline: external_exports.object({
-    verdict: external_exports.string(),
-    head_sha: external_exports.string().nullable(),
-    gates: external_exports.array(external_exports.object({ name: external_exports.string(), status: external_exports.string() }).strict()),
-    stale: external_exports.boolean()
-  }).strict().optional(),
-  hotspots: external_exports.array(Hotspot).default([]),
-  steps: external_exports.array(RunStep).default([]),
-  recorded: external_exports.array(external_exports.string()).default([]),
-  summary: external_exports.string().optional()
-}).strict();
 
 // src/lib/hunt-ledger.ts
 function fingerprintClaim(claim) {
@@ -44337,8 +45171,361 @@ function huntStatus(env2) {
   });
 }
 
+// src/tools/plan.ts
+var PLAN_ACTIONS = [
+  "init",
+  "validate",
+  "approve",
+  "link",
+  "status",
+  "next",
+  "revise"
+];
+var PlanInput = strictInput(
+  external_exports.object({
+    action: external_exports.enum(PLAN_ACTIONS).describe("What to do; see the tool description."),
+    slug: external_exports.string().optional().describe(
+      "The plan (kebab-case). Required by every action except status, which lists all plans without it."
+    ),
+    title: external_exports.string().min(1).optional().describe("init: the plan's title."),
+    graph: external_exports.unknown().optional().describe(
+      "revise: the whole new { requirements, criteria, phases } (plan.json shape). validate: a graph to check instead of the stored one."
+    ),
+    change: external_exports.string().min(1).optional().describe("revise: what changed, one line."),
+    reason: external_exports.string().min(1).optional().describe("revise: why, one line."),
+    significant: external_exports.boolean().optional().describe(
+      "revise: the change alters a recorded decision or a public contract. Requirement and criterion changes are detected without it."
+    ),
+    user_approved: external_exports.boolean().optional().describe(
+      "approve, and a significant revise of an approved plan: true only when the user approved this in the conversation."
+    ),
+    task: external_exports.string().optional().describe("link: the plan task id, e.g. P2.T3."),
+    card: external_exports.string().optional().describe("link: the board card id (three digits)."),
+    spec: external_exports.string().optional().describe("link: the spec slug."),
+    pr: external_exports.string().optional().describe("link: the pull request URL.")
+  }),
+  (keys) => `plan does not take ${keyList(keys)}.`
+);
+function buildPlanTool(env2) {
+  return defineTool({
+    name: "plan",
+    description: "Implementation plans for large features under .marvin/plan/<slug>/ (ADR-0063), driven by the plan-* commands. init creates a draft plan.json; revise replaces its requirements, criteria and phases, bumps the version and logs the change (a significant change to an approved plan needs user_approved); validate checks traceability (requirement \u2192 criterion \u2192 task), dependencies and phase exits; approve validates, sets version 1.0 and keeps the approved copy; link attaches a board card, spec or pull request to a plan task; status shows progress derived from the board and the spec corpus (all plans without a slug); next lists the tasks ready to start, with what each owns. Never writes plan.md, code or cards, and never commits.",
+    inputSchema: PlanInput,
+    handler: (input) => Promise.resolve(planRun(env2, input))
+  });
+}
+function reply(text, structured) {
+  return {
+    content: [{ type: "text", text }],
+    ...structured ? { structuredContent: structured } : {}
+  };
+}
+function fail2(message) {
+  return { content: [{ type: "text", text: message }], isError: true };
+}
+function nowIso() {
+  return (/* @__PURE__ */ new Date()).toISOString();
+}
+function today() {
+  return nowIso().slice(0, 10);
+}
+function requireSlug(input) {
+  if (!input.slug) throw new PlanStateError(`${input.action} needs slug.`);
+  return input.slug;
+}
+function issuesText(issues) {
+  return issues.map((i) => `- [${i.code}] ${i.message}`).join("\n");
+}
+function parseGraph(raw) {
+  const parsed = PlanGraph.safeParse(raw);
+  if (!parsed.success) {
+    const detail = parsed.error.issues.slice(0, 6).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+    throw new PlanStateError(`graph does not match the plan contract: ${detail}`);
+  }
+  return parsed.data;
+}
+function planRun(env2, input) {
+  try {
+    switch (input.action) {
+      case "init":
+        return planInit(env2, input);
+      case "validate":
+        return planValidate(env2, input);
+      case "approve":
+        return planApprove(env2, input);
+      case "link":
+        return planLink(env2, input);
+      case "status":
+        return planStatus(env2, input);
+      case "next":
+        return planNext(env2, input);
+      case "revise":
+        return planRevise(env2, input);
+    }
+  } catch (err3) {
+    if (err3 instanceof PlanStateError) return fail2(err3.message);
+    throw err3;
+  }
+}
+function planInit(env2, input) {
+  const slug = requireSlug(input);
+  if (!PlanSlug.safeParse(slug).success) {
+    return fail2(`"${slug}" is not a plan slug: use kebab-case, at most 64 characters.`);
+  }
+  if (!input.title) return fail2("init needs title.");
+  if (planExists(env2.planDir, slug)) {
+    return fail2(`plan "${slug}" already exists. Use revise to change it, or pick another slug.`);
+  }
+  const now = nowIso();
+  const plan = {
+    v: 1,
+    slug,
+    title: input.title,
+    status: "draft",
+    version: "0.1",
+    created: now,
+    updated: now,
+    requirements: [],
+    criteria: [],
+    phases: [],
+    changelog: [
+      { version: "0.1", date: today(), change: "Plan started", reason: "init", significant: false }
+    ]
+  };
+  writePlan(env2.planDir, plan);
+  return reply(
+    `Created plan "${slug}" (draft 0.1) at .marvin/plan/${slug}/plan.json. Write plan.md beside it, then record the requirements, criteria and phases with action revise.`,
+    { slug, status: plan.status, version: plan.version }
+  );
+}
+function planValidate(env2, input) {
+  const graph = input.graph !== void 0 ? parseGraph(input.graph) : readPlan(env2.planDir, requireSlug(input));
+  const issues = validatePlan(graph);
+  const subject = input.graph !== void 0 ? "The graph" : `Plan "${input.slug}"`;
+  return reply(
+    issues.length === 0 ? `${subject} is valid: every requirement is traced to a criterion and a task, dependencies are sound, and every phase exit can be met.` : `${subject} has ${issues.length} problem(s):
+${issuesText(issues)}`,
+    { valid: issues.length === 0, issues }
+  );
+}
+function planApprove(env2, input) {
+  const slug = requireSlug(input);
+  const plan = readPlan(env2.planDir, slug);
+  if (plan.status !== "draft")
+    return fail2(`plan "${slug}" is already ${plan.status} (version ${plan.version}).`);
+  if (input.user_approved !== true) {
+    return fail2(
+      "approve needs user_approved: true, set only when the user approved the plan in the conversation."
+    );
+  }
+  const issues = validatePlan(plan);
+  if (issues.length > 0) {
+    return fail2(
+      `plan "${slug}" cannot be approved: ${issues.length} problem(s):
+${issuesText(issues)}`
+    );
+  }
+  const now = nowIso();
+  const approved = {
+    ...plan,
+    status: "approved",
+    version: "1.0",
+    updated: now,
+    approved_at: now,
+    changelog: [
+      ...plan.changelog,
+      {
+        version: "1.0",
+        date: today(),
+        change: "Plan approved",
+        reason: "user approval",
+        significant: false
+      }
+    ]
+  };
+  writePlan(env2.planDir, approved);
+  const copied = snapshotApproved(env2.planDir, slug);
+  return reply(
+    `Plan "${slug}" approved as version 1.0. Kept ${copied.join(" and ")} for the retro. Nothing was started: cards and specs come only when the user asks for them.`,
+    { slug, status: "approved", version: "1.0", copied }
+  );
+}
+function planRevise(env2, input) {
+  const slug = requireSlug(input);
+  const plan = readPlan(env2.planDir, slug);
+  if (input.graph === void 0)
+    return fail2("revise needs graph: the whole new { requirements, criteria, phases }.");
+  if (!input.change || !input.reason) return fail2("revise needs change and reason, one line each.");
+  const next = keepLinks(plan, parseGraph(input.graph));
+  const detected = significantChanges(plan, next);
+  const significant = input.significant === true || detected.length > 0;
+  if (plan.status === "approved") {
+    const issues = validatePlan(next);
+    if (issues.length > 0) {
+      return fail2(
+        `an approved plan must stay valid; the revision has ${issues.length} problem(s):
+${issuesText(issues)}`
+      );
+    }
+    if (significant && input.user_approved !== true) {
+      const why = detected.length > 0 ? detected.join("; ") : "flagged significant by the caller";
+      return fail2(
+        `this revision of the approved plan "${slug}" is significant (${why}). Ask the user, then call again with user_approved: true.`
+      );
+    }
+  }
+  const version2 = bumpMinor(plan.version);
+  const revised = {
+    ...plan,
+    ...next,
+    version: version2,
+    updated: nowIso(),
+    changelog: [
+      ...plan.changelog,
+      { version: version2, date: today(), change: input.change, reason: input.reason, significant }
+    ]
+  };
+  writePlan(env2.planDir, revised);
+  const remaining = plan.status === "draft" ? validatePlan(revised) : [];
+  const tail = remaining.length > 0 ? `
+Still to fix before approval (${remaining.length}):
+${issuesText(remaining)}` : "";
+  return reply(
+    `Plan "${slug}" revised to ${version2}${significant ? " (significant)" : ""}.${tail}`,
+    { slug, version: version2, significant, detected, issues: remaining }
+  );
+}
+function planLink(env2, input) {
+  const slug = requireSlug(input);
+  if (!input.task) return fail2("link needs task, e.g. P2.T3.");
+  if (input.card === void 0 && input.spec === void 0 && input.pr === void 0) {
+    return fail2("link needs at least one of card, spec, pr.");
+  }
+  const plan = readPlan(env2.planDir, slug);
+  if (plan.status !== "approved")
+    return fail2(`plan "${slug}" is a draft; approve it before linking work to it.`);
+  const entry = allTasks(plan).find((t) => t.task.id === input.task);
+  if (!entry) return fail2(`plan "${slug}" has no task ${input.task}.`);
+  const patch = PlanTaskLinks.safeParse({
+    ...input.card !== void 0 ? { card: input.card } : {},
+    ...input.spec !== void 0 ? { spec: input.spec } : {},
+    ...input.pr !== void 0 ? { pr: input.pr } : {}
+  });
+  if (!patch.success) return fail2(`link: ${patch.error.issues[0]?.message}`);
+  if (patch.data.card) {
+    const { config: config2 } = loadConfig(env2.configPath, env2.projectDir);
+    const onBoard = readAllTasks(env2.tasksDir, config2).tasks.some(
+      (t) => t.frontmatter.id === patch.data.card
+    );
+    if (!onBoard && !inArchive(env2.tasksDir, patch.data.card)) {
+      return fail2(`card ${patch.data.card} is not on the board.`);
+    }
+  }
+  for (const other of allTasks(plan)) {
+    if (other.task.id === input.task) continue;
+    if (patch.data.card && other.task.links.card === patch.data.card) {
+      return fail2(`card ${patch.data.card} is already linked to ${other.task.id}.`);
+    }
+    if (patch.data.spec && other.task.links.spec === patch.data.spec) {
+      return fail2(`spec ${patch.data.spec} is already linked to ${other.task.id}.`);
+    }
+  }
+  const updated = {
+    ...plan,
+    updated: nowIso(),
+    phases: plan.phases.map((p) => ({
+      ...p,
+      tasks: p.tasks.map(
+        (t) => t.id === input.task ? { ...t, links: { ...t.links, ...patch.data } } : t
+      )
+    }))
+  };
+  writePlan(env2.planDir, updated);
+  const links = allTasks(updated).find((t) => t.task.id === input.task).task.links;
+  return reply(`Linked ${input.task} of plan "${slug}": ${JSON.stringify(links)}.`, {
+    slug,
+    task: input.task,
+    links
+  });
+}
+function planStatus(env2, input) {
+  const facts = factsReader(env2);
+  if (input.slug) {
+    const progress = deriveProgress(readPlan(env2.planDir, input.slug), facts);
+    return reply(renderProgress(progress), {
+      plan: progress
+    });
+  }
+  const { plans, unreadable } = listPlans(env2.planDir);
+  if (plans.length === 0 && unreadable.length === 0) {
+    return reply("No plans yet. Start one with /marvin:plan-create.", { plans: [] });
+  }
+  const rows = plans.map((p) => deriveProgress(p, facts));
+  const lines = [
+    "| Plan | Status | Version | Stage | Tasks done | Ready |",
+    "|---|---|---|---|---|---|",
+    ...rows.map((r) => {
+      const done = r.tasks.filter((t) => t.state === "done").length;
+      return `| ${r.slug} \u2014 ${r.title} | ${r.status} | ${r.version} | ${r.stage} | ${done}/${r.tasks.length} | ${r.ready.join(", ") || "\u2014"} |`;
+    }),
+    ...unreadable.map((u) => `
+Unreadable: ${u.slug}: ${u.reason}`)
+  ];
+  return reply(lines.join("\n"), {
+    plans: rows.map((r) => planSummary(r)),
+    unreadable
+  });
+}
+function planNext(env2, input) {
+  const slug = requireSlug(input);
+  const plan = readPlan(env2.planDir, slug);
+  if (plan.status !== "approved")
+    return fail2(`plan "${slug}" is a draft; nothing is ready before approval.`);
+  const progress = deriveProgress(plan, factsReader(env2));
+  if (progress.ready.length === 0) {
+    const text2 = progress.stage === "done" ? `Plan "${slug}" is done: every task is done.` : `Nothing in plan "${slug}" is ready: every open task waits on a dependency or is already in progress.
+
+${renderProgress(progress)}`;
+    return reply(text2, { slug, ready: [], stage: progress.stage });
+  }
+  const reqs = new Map(plan.requirements.map((r) => [r.id, r]));
+  const acs = new Map(plan.criteria.map((c) => [c.id, c]));
+  const briefs = progress.ready.map((id) => {
+    const { task, phase } = allTasks(plan).find((t) => t.task.id === id);
+    return {
+      task: { id: task.id, title: task.title, depends_on: task.depends_on },
+      phase: {
+        id: phase.id,
+        name: phase.name,
+        goal: phase.goal,
+        exit: phase.exit,
+        rollback: phase.rollback
+      },
+      delivers: task.delivers.map((a) => acs.get(a)).filter(Boolean),
+      serves: task.serves.map((r) => reqs.get(r)).filter(Boolean),
+      dependencies: task.depends_on.map((d) => {
+        const dep = allTasks(plan).find((t) => t.task.id === d).task;
+        return { id: d, title: dep.title, links: dep.links };
+      })
+    };
+  });
+  const first = briefs[0];
+  const text = [
+    `Ready in plan "${slug}": ${progress.ready.join(", ")}.`,
+    "",
+    `Next: ${first.task.id} \u2014 ${first.task.title}`,
+    `Phase ${first.phase.id} \u2014 ${first.phase.name}: ${first.phase.goal}`,
+    `Delivers: ${first.delivers.map((a) => `${a.id} ${a.title}`).join("; ") || "\u2014"}`,
+    `Serves: ${first.serves.map((r) => `${r.id} ${r.text}`).join("; ") || "\u2014"}`,
+    `Builds on: ${first.dependencies.map((d) => `${d.id} ${d.title}${d.links.spec ? ` (spec ${d.links.spec})` : ""}`).join("; ") || "\u2014"}`,
+    "",
+    `Read .marvin/plan/${slug}/plan.md for the design, decisions and constraints this task inherits.`
+  ].join("\n");
+  return reply(text, { slug, ready: progress.ready, briefs });
+}
+
 // src/server.ts
-var VERSION = "0.42.0";
+var VERSION = "0.49.0";
 var env = loadEnv();
 var packRoot = packRootFromMeta(import.meta.url);
 await runPackServer({
@@ -44375,7 +45562,9 @@ await runPackServer({
         // read back here, rendered by the autopilot-status widget or as Markdown.
         buildAutopilotReportTool(),
         // The bug hunter's state (ADR-0053/0054): ledger, flow map, coverage, runs, reports.
-        buildHuntTool(server, env)
+        buildHuntTool(server, env),
+        // Implementation plans for large features (ADR-0063): plan.json, shape rules, derived progress.
+        buildPlanTool(env)
       ],
       // MCP Apps `ui://` widget documents (ADR-0024). Registering these advertises
       // the `resources` capability; each is served from the committed HTML under

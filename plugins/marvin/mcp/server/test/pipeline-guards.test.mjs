@@ -587,6 +587,11 @@ test("child MCP guard keeps children off the board, the ADR ledger and the basel
     [T("verify"), { action: "gate", allowStale: true }, "executor"],
     [T("verify"), { allowStale: "true" }, "executor"],
     [T("report"), { action: "triage", snapshot: true }, "verifier"],
+    [T("plan"), { action: "link", slug: "p", task: "P1.T1", spec: "s" }, "planner"],
+    [T("plan"), { action: "revise" }, "planner"],
+    [T("plan"), { action: "approve", user_approved: true }, "planner"],
+    [T("plan"), { action: "init" }, "executor"],
+    [T("plan"), {}, "executor"],
   ];
   for (const [tool, input, role] of deny) {
     assert.notEqual(childMcpViolation(tool, input, role), null, `${tool} ${JSON.stringify(input)}`);
@@ -604,6 +609,9 @@ test("child MCP guard keeps children off the board, the ADR ledger and the basel
     [T("adr"), { action: "list" }, "planner"],
     [T("report"), { action: "triage" }, "verifier"],
     [T("report"), { snapshot: false }, "verifier"],
+    [T("plan"), { action: "status" }, "planner"],
+    [T("plan"), { action: "next", slug: "p" }, "planner"],
+    [T("plan"), { action: "validate", slug: "p" }, "verifier"],
   ];
   for (const [tool, input, role] of allow) {
     assert.equal(childMcpViolation(tool, input, role), null, `${tool} ${JSON.stringify(input)}`);

@@ -6,6 +6,137 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.49.0] — 2026-12-04
+
+### Added
+
+- **`/marvin:plan-retro`** closes a finished phase or a whole plan
+  ([ADR-0063](../../docs/adr/0063-plan-command-family.md)). It compares the approved plan with
+  what shipped (revisions, specs, deferred slices, assumptions, review rounds), names for each
+  surprise the stage that should have caught it, and writes `process` lessons through the
+  `lessons` tool, which `plan-create` and `task-start` recall at intake. It never edits marvin's
+  own files: a change to marvin's prompts goes into the report as a proposal. The report lands
+  under `.marvin/plan/<slug>/retro/`.
+- **A `plans` section in `/marvin:dashboard`**: each plan with its status, version, derived
+  stage, tasks done and ready tasks. The `DashboardState` payload carries it as the optional
+  `plans` field; the widget renders it in a later pass.
+
+## [0.48.0] — 2026-12-04
+
+### Added
+
+- **`/marvin:plan-status` and `/marvin:plan-next`** complete the working loop of the `plan-*`
+  group ([ADR-0063](../../docs/adr/0063-plan-command-family.md)). `plan-status` shows every plan
+  with its stage and progress, or one plan's phases and tasks with their cards, specs and pull
+  requests, all derived from the board and the spec corpus. `plan-next` takes the next task whose
+  dependencies have shipped, makes sure it has a board card, and writes a self-contained plan
+  brief: the task's scope, the acceptance criteria it owns, the decisions and constraints it
+  inherits, and the specs it builds on. It hands the brief to `task-start`, or to the autopilot
+  when you add `autopilot`, and links the spec and pull request back to the plan.
+
+### Changed
+
+- **`task-start` accepts a plan brief.** It treats the brief as already sliced, skips the scope
+  confirmation, keeps the brief's criteria and decisions binding, records `plan: <slug>#<task>`
+  under Assumptions, and links the written spec back to the plan. A plan task that fails the
+  one-PR test, or cannot be done without contradicting the plan, stops before the spec and goes
+  back to `/marvin:plan-create` for a plan revision.
+
+## [0.47.0] — 2026-12-04
+
+### Added
+
+- **`/marvin:plan-create`, the first command of the `plan-*` group**
+  ([ADR-0063](../../docs/adr/0063-plan-command-family.md)). It takes a feature that needs several
+  specs and pull requests to an approved plan under `.marvin/plan/<slug>/`, and stops there:
+  nothing is started, and board cards are created only when you ask. On the way it reads the
+  code before asking anything, asks only what the code cannot answer, compares two or three
+  options that differ in kind, and writes phases whose every task is one future spec and one
+  pull request. The `plan` tool refuses a plan that does not trace every requirement to a
+  criterion and a task. Two new read-only agents on Opus check the work. `marvin-plan-challenger`
+  argues against each decision that is hard to reverse before the plan is written.
+  `marvin-plan-critic` reviews the finished plan in at most three passes, with the ledger, delta
+  review and severity rubric the spec and diff critics use (ADR-0062). The plan is written in
+  English and is self-contained, so it can be carried out with marvin, by hand, or with another
+  tool. `/marvin:help` lists the new `plan` group.
+
+## [0.46.0] — 2026-12-04
+
+### Added
+
+- **The `plan` tool, the state behind implementation plans for large features**
+  ([ADR-0063](../../docs/adr/0063-plan-command-family.md)). A plan holds what several specs and
+  pull requests share: requirements, acceptance criteria, phases and tasks, with each task sized
+  to one spec. The tool keeps `plan.json` under `.marvin/plan/<slug>/` (`MARVIN_PLAN_DIR`) with
+  seven actions. `init` and `revise` write the plan and log every change. `validate` refuses a
+  broken plan: a requirement with no criterion, a criterion no task delivers, an unknown
+  reference, a dependency cycle or a dependency on a later phase, or a phase exit only a later
+  phase can meet. `approve` needs the user's approval, sets version 1.0, keeps an approved copy
+  and starts nothing. A significant change to an approved plan, such as editing a requirement or
+  a criterion, needs the user's approval again. `link` attaches a board card, spec or pull
+  request to a task, and `status` and `next` derive progress from the board and the spec corpus
+  on every call, so a merged slice moves the plan without anyone updating it. The `plan-*`
+  commands that drive the tool follow in the next releases.
+
+## [0.44.0] — 2026-11-30
+
+### Changed
+
+- **The spec and diff critics converge instead of re-sampling**
+  ([ADR-0062](../../docs/adr/0062-critics-converge.md)). A critic-loop re-dispatch now receives
+  the critic's previous report and the list of edits. The critic checks its earlier findings off
+  a ledger (`fixed`, `still-open`, `regressed`) and reviews what the edits changed, instead of
+  re-reviewing the whole spec or diff from a fresh context. Both critics collect candidates across
+  every checklist category before they write, end with a coverage matrix, and list every warning
+  past the fifth under **Further warnings** instead of dropping it. One severity rubric,
+  `skills/task-start/references/critic-severity.md`, now decides blocker or warning for both
+  critics. Severity is sticky across passes without being frozen. A warning on unchanged text
+  becomes a blocker only with a rubric class and the `[missed]` tag. A new blocker in what a fix
+  changed is tagged `[introduced]`.
+
+### Added
+
+- **`critic-verdict` gains `pass`, `snapshot`, `coverage`, `ledger`, `missed` and `introduced`**,
+  all optional. The last three are accepted only on a re-dispatch (`pass` ≥ 2). `missed +
+  introduced` cannot exceed the blockers, and the coverage matrix must agree with the counters.
+  A re-dispatch takes its delta from `git diff` between the two snapshots, not from the caller's
+  edit list.
+- **`metrics` records `missed` and `introduced` on a re-dispatch's `critic-verdict`**, and the
+  roll-up reports them as **R6** (`rework.critic_missed`, `rework.critic_introduced`). These are
+  the blockers a later pass found late: on ground the earlier pass had already read, or in what a
+  fix changed. They are counted once per `(critic, pass)`.
+
+## [0.43.0] — 2026-11-30
+
+### Upgrade note
+
+- **The autopilot now needs Claude Code's sandbox on the host and Claude Code 2.1.285 or newer.**
+  On Linux and WSL2 install `bubblewrap` and `socat` (Ubuntu 24.04+ may also need an AppArmor
+  profile for `bwrap`); macOS needs nothing. On native Windows, WSL1, Anthropic's cloud container
+  or any host where the sandbox cannot start, a run stops before its bootstrap unless
+  `.marvin/config.json` sets `pipeline.child_sandbox.enabled: false`. A project whose tests reach
+  hosts other than GitHub and the npm registry, write other caches, or read a registry token from
+  `~/.npmrc` adjusts `pipeline.child_sandbox`.
+
+### Security
+
+- **Autopilot children run their Bash commands in Claude Code's OS sandbox**
+  ([ADR-0061](../../docs/adr/0061-autopilot-children-os-sandbox.md)). A writing child runs with
+  `acceptEdits`, the run's `GH_TOKEN` and commands such as `npm run`, so a test it wrote could
+  send the token or the code anywhere, a channel the command-line guards cannot see. Each child's
+  `--settings` now enables the sandbox with `failIfUnavailable`, `allowUnsandboxedCommands: false`
+  and `autoAllowBashIfSandboxed: false`. Inside it, the network reaches only
+  `pipeline.child_sandbox.allowed_domains` (default `github.com`, `api.github.com`,
+  `registry.npmjs.org`); the home directory's credential and key paths in `deny_read` cannot be
+  read, nor `~/.config/gh` when the child holds `GH_TOKEN`; and writes stay in the worktree,
+  git's own paths (never its hooks or `config`), a per-run npm cache and `allow_write`. The engine
+  refuses a run on a host without a working sandbox or with an older Claude Code, and names what
+  is missing; `child_sandbox.enabled: false` opts out and is noted in the run's journal.
+- **Not covered yet:** the engine's own bootstrap, gates, seal and red runs still execute the
+  project's commands and the children's tests on the host, unsandboxed. Run the autopilot only on
+  content you trust, and give `pipeline.github.token_command` a fine-grained token scoped to the
+  repository.
+
 ## [0.42.0] — 2026-11-30
 
 ### Upgrade note

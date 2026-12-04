@@ -448,6 +448,8 @@ const ABSENT_ROWS = {
     assert.equal(b.quality.dor_first_call, null);
     assert.deepEqual(b.rework.critic_passes, { spec: null, diff: null });
     assert.deepEqual(b.rework.critic_budget_exceeded, { spec: null, diff: null });
+    assert.deepEqual(b.rework.critic_missed, { spec: null, diff: null });
+    assert.deepEqual(b.rework.critic_introduced, { spec: null, diff: null });
     assert.equal(b.rework.fix_rounds, null);
   },
   git: (b) => {
@@ -758,6 +760,40 @@ test("R5: a critic dispatched past its budget is counted, and the light tier hal
     rollUpMetrics({ ...base, spec: null, events }).rework.critic_budget_exceeded.spec,
     false,
   );
+});
+
+test("R6: late blockers are summed per critic and cause, once per (critic, pass), null when none was counted", () => {
+  const verdict = (critic, pass, late = {}) =>
+    ev({
+      kind: "critic-verdict",
+      critic,
+      pass,
+      verdict: "BLOCK",
+      blockers: 3,
+      warnings: 0,
+      at: T("11:40:00"),
+      ...late,
+    });
+  const base = fullInputs();
+  const events = [
+    verdict("marvin-tm-diff-critic", 1),
+    verdict("marvin-tm-diff-critic", 2, { missed: 1, introduced: 2 }),
+    verdict("marvin-tm-diff-critic", 3, { missed: 2, introduced: 0 }),
+    // A re-recorded verdict for pass 3 is the stray T8 excludes, not a second count.
+    verdict("marvin-tm-diff-critic", 3, { missed: 2, introduced: 0 }),
+    verdict("marvin-tm-spec-critic", 1),
+  ];
+  const b = rollUpMetrics({ ...base, events });
+  // The spec critic never re-dispatched, so there is no count — null, not zero.
+  assert.deepEqual(b.rework.critic_missed, { spec: null, diff: 3 });
+  assert.deepEqual(b.rework.critic_introduced, { spec: null, diff: 2 });
+  // A re-dispatch that found nothing late is a measured zero.
+  const zero = rollUpMetrics({
+    ...base,
+    events: [verdict("marvin-tm-spec-critic", 2, { missed: 0, introduced: 0 })],
+  });
+  assert.deepEqual(zero.rework.critic_missed, { spec: 0, diff: null });
+  assert.deepEqual(zero.rework.critic_introduced, { spec: 0, diff: null });
 });
 
 test("T2: the headless executor's §1 entry anchors the implementation interval", () => {

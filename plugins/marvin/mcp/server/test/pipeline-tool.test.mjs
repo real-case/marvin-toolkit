@@ -458,9 +458,10 @@ const TOOLS = [
   "pipeline",
   "autopilot-report",
   "hunt",
+  "plan",
 ];
 
-test("the server registers seventeen tools, pipeline text-only before autopilot-report", async () => {
+test("the server registers eighteen tools, pipeline text-only before autopilot-report", async () => {
   const listed = await withSession({}, (s) => s.request("tools/list", {}));
   assert.deepEqual(
     listed.tools.map((t) => t.name),
