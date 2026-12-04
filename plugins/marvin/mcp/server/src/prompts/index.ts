@@ -141,7 +141,7 @@ export const PROMPTS: PromptDef[] = [
     name: "help",
     description:
       "Marvin welcome banner + dashboard — project summary, configured MCP servers, the command groups, and the full per-command reference, optionally filtered to one group (core/adr/pr/task/sec/refactor/audit/hunt/track).",
-    body: "Invoke the `help` MCP tool from the `marvin` server. If the user named a section (core, adr, pr, task, sec, refactor, audit, hunt, track) in their message, pass it as `section`; otherwise call with no arguments. Present the tool's text result exactly as it was returned — do not summarise it, reformat it, or add a preamble.",
+    body: "Invoke the `help` MCP tool from the `marvin` server. If the user named a section (core, adr, pr, plan, task, sec, refactor, audit, hunt, track) in their message, pass it as `section`; otherwise call with no arguments. Present the tool's text result exactly as it was returned — do not summarise it, reformat it, or add a preamble.",
   },
   {
     // Thin tool wrapper (inline body) — the whole-toolbox state report backed
@@ -232,6 +232,18 @@ export const PROMPTS: PromptDef[] = [
     description:
       "Create an implementation plan for a large feature that needs several specs and PRs — scout the code, ask only what it cannot answer, compare options, challenge hard-to-reverse decisions, write a phased plan whose every task is one spec and one PR, and review it. Stops at an approved plan under .marvin/plan/<slug>/; starts no work.",
     skill: "plan-create",
+  },
+  {
+    name: "plan-status",
+    description:
+      "Implementation plan status — every plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready, derived from the board and the spec corpus.",
+    body: 'Invoke the `plan` MCP tool from the `marvin` server with `action: "status"`. If the user named a plan slug in their message, pass it as `slug`; otherwise omit it to list every plan. Present the returned text as-is; do not add preamble.',
+  },
+  {
+    name: "plan-next",
+    description:
+      "Start the next ready task of an approved implementation plan — make sure it has a card, build a plan brief (scope, owned acceptance criteria, inherited decisions and constraints) and hand it to task-start or the autopilot, then link the spec back to the plan.",
+    skill: "plan-next",
   },
 
   // ── task (taskmaster spec pipeline) ──────────────────────────────────

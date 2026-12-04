@@ -26,7 +26,7 @@ plugins/marvin/
     ├── src/
     │   ├── server.ts                 # entry: name "marvin"; registers prompts + tools + widget resources
     │   ├── prompts/
-    │   │   └── index.ts              # 65 prompt entries (skill-backed + inline track)
+    │   │   └── index.ts              # 67 prompt entries (skill-backed + inline track)
     │   ├── tools/                    # 18 MCP tools: board task / task-detail / tracker (board + widget reads), help + dashboard (toolbox state), verify, spec, metrics (task pipeline; one of three callers of the .marvin/metrics/ writer, ADR-0043/0044), lessons, summary, handoff (task pipeline), adr (decision lifecycle), audit (sec-* structured findings), report (unified .marvin/ reports viewer), pipeline (read-only door to the autopilot marvin-pipe CLI), autopilot-report (one periodic run report as a card, ADR-0051), hunt (bug-hunter state under .marvin/hunt/, ADR-0053/0054), plan (implementation plans under .marvin/plan/, ADR-0063)
     │   ├── resources/widgets.ts      # buildWidgetResources(packRoot): ui:// widget ResourceDefs (no ext-apps import; server stays SDK-free)
     │   ├── pipeline/                 # autopilot engine: run store, child launch/wait, worktree, gate, seal, assess, learning, pure decide(), loop, runtime, cli

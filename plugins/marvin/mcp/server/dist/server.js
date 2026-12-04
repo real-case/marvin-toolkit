@@ -29025,7 +29025,7 @@ var PROMPTS = [
     // derived from this registry (ADR-0024). Optional `section` filter.
     name: "help",
     description: "Marvin welcome banner + dashboard \u2014 project summary, configured MCP servers, the command groups, and the full per-command reference, optionally filtered to one group (core/adr/pr/task/sec/refactor/audit/hunt/track).",
-    body: "Invoke the `help` MCP tool from the `marvin` server. If the user named a section (core, adr, pr, task, sec, refactor, audit, hunt, track) in their message, pass it as `section`; otherwise call with no arguments. Present the tool's text result exactly as it was returned \u2014 do not summarise it, reformat it, or add a preamble."
+    body: "Invoke the `help` MCP tool from the `marvin` server. If the user named a section (core, adr, pr, plan, task, sec, refactor, audit, hunt, track) in their message, pass it as `section`; otherwise call with no arguments. Present the tool's text result exactly as it was returned \u2014 do not summarise it, reformat it, or add a preamble."
   },
   {
     // Thin tool wrapper (inline body) — the whole-toolbox state report backed
@@ -29102,6 +29102,16 @@ var PROMPTS = [
     name: "plan-create",
     description: "Create an implementation plan for a large feature that needs several specs and PRs \u2014 scout the code, ask only what it cannot answer, compare options, challenge hard-to-reverse decisions, write a phased plan whose every task is one spec and one PR, and review it. Stops at an approved plan under .marvin/plan/<slug>/; starts no work.",
     skill: "plan-create"
+  },
+  {
+    name: "plan-status",
+    description: "Implementation plan status \u2014 every plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready, derived from the board and the spec corpus.",
+    body: 'Invoke the `plan` MCP tool from the `marvin` server with `action: "status"`. If the user named a plan slug in their message, pass it as `slug`; otherwise omit it to list every plan. Present the returned text as-is; do not add preamble.'
+  },
+  {
+    name: "plan-next",
+    description: "Start the next ready task of an approved implementation plan \u2014 make sure it has a card, build a plan brief (scope, owned acceptance criteria, inherited decisions and constraints) and hand it to task-start or the autopilot, then link the spec back to the plan.",
+    skill: "plan-next"
   },
   // ── task (taskmaster spec pipeline) ──────────────────────────────────
   {
@@ -33704,6 +33714,8 @@ var COMMAND_BLURBS = {
   "pr-merge": "Merge a PR, then sync the base",
   // plan
   "plan-create": "Plan a large feature, stop at approval",
+  "plan-status": "Where each plan stands",
+  "plan-next": "Start the plan's next ready task",
   // task
   "task-start": "Spec out a task (Phase 1)",
   "task-implement": "Implement a ready spec",
@@ -33781,6 +33793,8 @@ var COMMAND_DETAILS = {
   "pr-merge": "Merge a pull request, then switch back to the base branch and pull.",
   // plan
   "plan-create": "Plan a feature that needs several specs and PRs: scout the code, ask what it cannot answer, compare options, challenge hard-to-reverse decisions, write phases of one-PR tasks and review the plan. Stops at an approved plan under .marvin/plan/; starts no work.",
+  "plan-status": "Show every implementation plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready to start. Derived from the board and the spec corpus, never updated by hand.",
+  "plan-next": "Take the next ready task of an approved plan into the task pipeline: ensure a board card, build a self-contained plan brief with the criteria it owns and the decisions it inherits, hand it to task-start (or the autopilot), then link the spec and PR back.",
   // task
   "task-start": "Phase 1 of the task pipeline \u2014 a structured dialogue that produces an immutable, testable spec under .marvin/task/.",
   "task-implement": "Execute a ready spec interactively in the current session, then auto-chain into verify and deliver.",
@@ -33848,6 +33862,8 @@ var COMMAND_EXAMPLES = {
   "pr-merge": "/marvin:pr-merge 42",
   // plan
   "plan-create": "/marvin:plan-create export reports to PDF",
+  "plan-status": "/marvin:plan-status pdf-export",
+  "plan-next": "/marvin:plan-next pdf-export autopilot",
   // task
   "task-start": "/marvin:task-start add pagination",
   "task-summary": "/marvin:task-summary add-pagination",
@@ -34016,6 +34032,16 @@ var COMMAND_PROMPTS = {
     "marvin, plan this feature before we build it",
     "marvin, make an implementation plan for the billing rewrite",
     "marvin, break this epic into phases"
+  ],
+  "plan-status": [
+    "marvin, where does the plan stand",
+    "marvin, show the progress of the pdf-export plan",
+    "marvin, which plan tasks are ready"
+  ],
+  "plan-next": [
+    "marvin, start the next task from the plan",
+    "marvin, continue the plan",
+    "marvin, take the next phase of the pdf-export plan"
   ],
   // task
   "task-start": [
@@ -45445,7 +45471,7 @@ ${renderProgress(progress)}`;
 }
 
 // src/server.ts
-var VERSION = "0.47.0";
+var VERSION = "0.48.0";
 var env = loadEnv();
 var packRoot = packRootFromMeta(import.meta.url);
 await runPackServer({

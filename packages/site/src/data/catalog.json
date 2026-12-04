@@ -1,11 +1,11 @@
 {
-  "version": "0.47.0",
+  "version": "0.48.0",
   "counts": {
-    "prompts": 65,
+    "prompts": 67,
     "tools": 18,
     "agents": 16,
     "widgets": 10,
-    "version": "0.47.0",
+    "version": "0.48.0",
     "license": "MIT"
   },
   "groups": [
@@ -27,7 +27,7 @@
     {
       "key": "plan",
       "blurb": "Implementation plans for large features — plan, then deliver slice by slice",
-      "count": 1
+      "count": 3
     },
     {
       "key": "task",
@@ -426,6 +426,32 @@
         "marvin, break this epic into phases"
       ],
       "example": "/marvin:plan-create export reports to PDF",
+      "human": false
+    },
+    {
+      "name": "plan-status",
+      "group": "plan",
+      "blurb": "Where each plan stands",
+      "description": "Show every implementation plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready to start. Derived from the board and the spec corpus, never updated by hand.",
+      "phrases": [
+        "marvin, where does the plan stand",
+        "marvin, show the progress of the pdf-export plan",
+        "marvin, which plan tasks are ready"
+      ],
+      "example": "/marvin:plan-status pdf-export",
+      "human": false
+    },
+    {
+      "name": "plan-next",
+      "group": "plan",
+      "blurb": "Start the plan's next ready task",
+      "description": "Take the next ready task of an approved plan into the task pipeline: ensure a board card, build a self-contained plan brief with the criteria it owns and the decisions it inherits, hand it to task-start (or the autopilot), then link the spec and PR back.",
+      "phrases": [
+        "marvin, start the next task from the plan",
+        "marvin, continue the plan",
+        "marvin, take the next phase of the pdf-export plan"
+      ],
+      "example": "/marvin:plan-next pdf-export autopilot",
       "human": false
     },
     {

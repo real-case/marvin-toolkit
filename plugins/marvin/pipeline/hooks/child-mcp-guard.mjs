@@ -3,9 +3,10 @@
  * child-mcp-guard — the marvin tools a pipeline child must not drive.
  *
  * The board and its config (`task`, `tracker`) belong to the pipeline, ADR ratification
- * and the lessons store to a human, and the freshness waiver and the findings baseline
- * to the delivery gate; sealing a spec is the planner's step alone. Matched in the role
- * settings by `mcp__.*marvin.*__(task|tracker|spec|adr|lessons|verify|report)$`.
+ * and the lessons store to a human, a plan's writes to the orchestrator (ADR-0063), and the
+ * freshness waiver and the findings baseline to the delivery gate; sealing a spec is the
+ * planner's step alone. Matched in the role settings by
+ * `mcp__.*marvin.*__(task|tracker|spec|adr|lessons|verify|report|plan)$`.
  */
 import { readPayload } from "../../hooks/lib/hook-io.mjs";
 import { denyPipeline, isPipelineEntry, pipelineMain } from "./lib/deny.mjs";
@@ -43,6 +44,10 @@ export function childMcpViolation(toolName, input, role) {
       return action === "add" || action === "prune"
         ? `lessons action:${action} writes the lessons store; report the lesson in your result instead`
         : null;
+    case "plan":
+      return action === "status" || action === "next" || action === "validate"
+        ? null
+        : `plan action:${action ?? "none"} writes the plan; the orchestrator links the spec from the Assumptions line`;
     case "verify":
       return isSet(args.allowStale)
         ? "verify allowStale waives the freshness gate; re-run verify instead"

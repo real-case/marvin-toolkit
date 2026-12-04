@@ -6,6 +6,27 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.48.0] — 2026-12-04
+
+### Added
+
+- **`/marvin:plan-status` and `/marvin:plan-next`** complete the working loop of the `plan-*`
+  group ([ADR-0063](../../docs/adr/0063-plan-command-family.md)). `plan-status` shows every plan
+  with its stage and progress, or one plan's phases and tasks with their cards, specs and pull
+  requests, all derived from the board and the spec corpus. `plan-next` takes the next task whose
+  dependencies have shipped, makes sure it has a board card, and writes a self-contained plan
+  brief: the task's scope, the acceptance criteria it owns, the decisions and constraints it
+  inherits, and the specs it builds on. It hands the brief to `task-start`, or to the autopilot
+  when you add `autopilot`, and links the spec and pull request back to the plan.
+
+### Changed
+
+- **`task-start` accepts a plan brief.** It treats the brief as already sliced, skips the scope
+  confirmation, keeps the brief's criteria and decisions binding, records `plan: <slug>#<task>`
+  under Assumptions, and links the written spec back to the plan. A plan task that fails the
+  one-PR test, or cannot be done without contradicting the plan, stops before the spec and goes
+  back to `/marvin:plan-create` for a plan revision.
+
 ## [0.47.0] — 2026-12-04
 
 ### Added

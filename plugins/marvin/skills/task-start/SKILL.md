@@ -22,6 +22,8 @@ human intent (Phase 1) and AI execution (Phase 2) — it must be specific enough
 - Free-form text description of the task
 - Tracker reference (`PROJ-123`, `#42`, URL)
 - File path to an existing description
+- A **plan brief**: text that opens with `Plan brief: <slug> <task id>`, written by
+  `/marvin:plan-next` from an approved plan (ADR-0063)
 
 If no arguments, ask the user what they want to build or fix.
 **Pipeline mode:** see *Input* below.
@@ -54,6 +56,12 @@ Then leave on exactly one of four paths.
 **Hard rule: the router may not refuse work.** Every request exits on a path — "unclear" is not an
 exit, and neither is a question back to the user about which command to use. When the evidence is
 thin, default to **Path C** and keep authoring; intake will surface what the router could not see.
+
+A **plan brief** leaves on **Path C** without the scope confirmation: the plan already sliced the
+work, and its "Scope" line is the scope sentence. If the one-PR test in
+`skills/task-start/references/routing.md` fails for it, the plan is wrong, not the spec: stop
+before writing anything, tell the user what does not fit, and route to
+`/marvin:plan-create <slug>` to revise the plan. Never split a plan task on Path D.
 
 The one-PR test, its anti-heuristics, the worked examples and the board-card mechanics live in
 `skills/task-start/references/routing.md` — read it on Path D, not before. Read it from the plugin:
@@ -116,6 +124,15 @@ Determine what the user wants and gather context.
 - **Text**: use as the raw requirement
 - **Tracker reference**: fetch content via `gh issue view` for GitHub issues, or ask the user to paste content for other trackers. **Record the reference** — it becomes the spec's `tracker` field.
 - **File path**: read the file
+- **Plan brief**: use it as an already-sliced requirement. Its acceptance criteria are binding:
+  the spec's criteria may refine them (an oracle, an edge, a boundary) but never contradict or
+  drop one, and each keeps its plan id in its title. Its decisions and constraints are settled:
+  do not re-ask them, and do not offer a variant in Step 3F that breaks one. Read the specs under
+  "Builds on" in Step 1.3. Record `plan: <slug>#<task id>` as the first line under
+  `## Assumptions`. If honouring the brief would contradict a criterion or a decision, stop and
+  route to `/marvin:plan-create <slug>`, as Step 0 says. After the spec is written (Step 9F or
+  9B), call the `plan` tool with `action: "link"`, the `slug`, the `task` and `spec` set to the
+  new spec's slug. **Pipeline mode:** see *Plan brief* below.
 
 ### 1.2 Determine task type
 
@@ -789,6 +806,7 @@ cap replaces them:
 | *Path B* | Not taken: the run exists to produce a spec, and nothing here can route it to another command. Author it on Path C instead (a symptom with no confirmed cause takes the Bugfix Flow, whose Step 3B dispatches the debugger), and record the router's judgement under Assumptions so that the orchestrator sees it at approval. |
 | *Path C and D* | The confirmation is not asked. On Path C, the scope sentence is the first line under Assumptions. On Path D, spec the first slice the one-PR test gives and list the rest under `## Deferred slices` with no board card, since the `task` tool is refused to every pipeline child; record the split under Assumptions so that the orchestrator can create the cards. |
 | *Tracker* | A tracker reference is always a question while the question cap allows one, unless the task text already carries the issue's content: every pipeline child is refused `gh issue view`, and no other fetch is on its allowlist. Ask for the content, and record the reference as `tracker` either way. Past the cap, author from the task text alone and record that under Assumptions. |
+| *Plan brief* | Do not call the `plan` tool, which is not on a child's allowlist: the `plan: <slug>#<task id>` line under Assumptions is how the orchestrator finds the task and links the spec. A brief that fails the one-PR test, or that cannot be honoured without contradicting one of its criteria or decisions, ends the run with the conflict stated, never with a split or a reworded criterion. |
 | *Task type* | Decide from the task text: something broken is a bugfix, everything else a feature. Record the choice under Assumptions. |
 | *Host conventions* | Never write `.marvin/config.json`, which a guard refuses, and never propose its missing keys: use what the repository shows, and record each detected value under Assumptions. Without `gates.test_one`, give every `kind: test` criterion its own `oracle.run`. The pipeline's gate stage resolves each criterion that is not `prose-review` to a command through the chain `verify` uses, and one it cannot resolve is a gate blocker that no executor can clear, because nobody may edit a sealed spec. A `ref` holding a shell metacharacter resolves to nothing even with `gates.test_one`. |
 | *Unknowns* | An unknown that needs investigation is investigated in this session (read the code, run an existing test or a one-off command, dispatch the debugger again on the next step it named) or asked as a question while the question cap allows one. Never set `spike_required: true` and never turn it into a spike card: the DoR gate blocks on the flag and the `task` tool is refused, so either way the run ends without a spec. An unknown that neither settles ends the session with status `failed`, the unknown as its `failure`. |
