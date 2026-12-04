@@ -71,6 +71,13 @@ export interface ServerEnv {
    * `MARVIN_HUNT_DIR` overrides it, chiefly for test isolation.
    */
   huntDir: string;
+  /**
+   * Directory holding implementation plans (default `.marvin/plan`, ADR-0063) — one
+   * `<slug>/plan.json` per plan, written only by the `plan` tool, beside the `plan.md` and the
+   * planning files the calling session writes. A shared record meant to be committed, so no
+   * self-written `.gitignore`. `MARVIN_PLAN_DIR` overrides it, chiefly for test isolation.
+   */
+  planDir: string;
 }
 
 /**
@@ -123,6 +130,7 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): ServerEnv {
   const reportDir = env.MARVIN_REPORT_DIR ?? join(projectDir, ".marvin", "report");
   const metricsDir = env.MARVIN_METRICS_DIR ?? join(projectDir, ".marvin", "metrics");
   const huntDir = env.MARVIN_HUNT_DIR ?? join(projectDir, ".marvin", "hunt");
+  const planDir = env.MARVIN_PLAN_DIR ?? join(projectDir, ".marvin", "plan");
   return {
     projectDir,
     tasksDir,
@@ -135,5 +143,6 @@ export function loadEnv(env: NodeJS.ProcessEnv = process.env): ServerEnv {
     reportDir,
     metricsDir,
     huntDir,
+    planDir,
   };
 }

@@ -48,7 +48,7 @@ plugins/marvin/
 └── mcp/server/
     ├── src/server.ts                 # entry: registers prompts + tools + widget resources
     ├── src/prompts/index.ts          # 64 prompt entries
-    ├── src/tools/                    # 17 MCP tools
+    ├── src/tools/                    # 18 MCP tools
     ├── src/pipeline/                 # autopilot engine
     └── dist/server.js, dist/marvin-pipe.js  # COMMITTED build artefacts (verify-dist checks both)
 ```

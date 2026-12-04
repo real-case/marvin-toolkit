@@ -4,7 +4,7 @@ Marvin is a Claude Code plugin that packages the whole development lifecycle as
 **one plugin, one MCP server, and one slash prefix** — `/marvin:`. It covers core
 developer tools, an Architecture Decision Record lifecycle, a spec-driven task
 pipeline, security scanners, a code-health refactoring family, a bug hunter, and a
-lightweight task tracker, and it ships **64 prompts, 17 MCP tools, 14 agents, and 10
+lightweight task tracker, and it ships **64 prompts, 18 MCP tools, 14 agents, and 10
 interactive widgets** across nine command groups.
 
 This page is the conceptual tour of how those pieces fit together and why the project
@@ -134,7 +134,7 @@ all tools precisely because their behavior must not vary with phrasing.
 
 ## Deterministic tools
 
-Seventeen MCP tools sit behind the prompts, each declaring a zod input schema. They group by
+Eighteen MCP tools sit behind the prompts, each declaring a zod input schema. They group by
 the job they do.
 
 | Tool | Group | Role |
@@ -156,6 +156,7 @@ the job they do.
 | `pipeline` | Autopilot | Read-only: where the `marvin-pipe` CLI and the pipeline's shipped assets are (`paths`), and one run read back (`status`). Runs are driven by the CLI, never by this tool. |
 | `autopilot-report` | Autopilot | One periodic status report of a run, written by `marvin-pipe await --report-min`, shown as a card: the widget on a rich host, the same card in Markdown elsewhere ([ADR-0051](./adr/0051-periodic-autopilot-status-card.md)). |
 | `hunt` | Bug hunter | The state under `.marvin/hunt/`: runs and their scope, the deterministic hotspot order, the flow map, the append-only findings ledger with fingerprint deduplication, the verification protocol's transitions, coverage, triage and reports ([ADR-0053](./adr/0053-hunt-command-family.md), [ADR-0054](./adr/0054-hunt-ledger-and-flow-map.md)). Never edits source, commits or pushes. |
+| `plan` | Implementation plans | `plan.json` under `.marvin/plan/<slug>/`: the requirements, criteria, phases and tasks of a large feature, the shape rules that refuse a broken plan (traceability, dependencies, phase exits), approval, links from each task to its card, spec and pull request, and progress derived from the board and the spec corpus rather than stored ([ADR-0063](./adr/0063-plan-command-family.md)). Never writes `plan.md`, code or cards. |
 
 ## Agents
 
@@ -214,7 +215,7 @@ change. The `marvin-tm-review-fixer` agent is the autonomous twin of `pr-resolve
 
 Rich MCP hosts can render a tool's structured output in a sandboxed `ui://` iframe, and
 Marvin ships ten such widgets ([ADR-0024](./adr/0024-mcp-apps-widget-architecture.md)).
-Ten of the seventeen tools bind a widget, so on a capable host the same command that prints
+Ten of the eighteen tools bind a widget, so on a capable host the same command that prints
 a text report also renders an interactive panel.
 
 ```mermaid
