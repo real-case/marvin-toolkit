@@ -25,7 +25,7 @@ export function buildRoleSettings(
   const pre: { matcher: string; hooks: unknown[] }[] = [
     { matcher: "Bash", hooks: [hook("child-git-guard.mjs")] },
     {
-      matcher: "mcp__.*marvin.*__(task|tracker|spec|adr|lessons|verify|report)$",
+      matcher: "mcp__.*marvin.*__(task|tracker|spec|adr|lessons|verify|report|plan)$",
       hooks: [hook("child-mcp-guard.mjs")],
     },
     { matcher: "SendMessage|ListAgents", hooks: [hook("message-guard.mjs")] },

@@ -186,8 +186,9 @@ Dispatch `marvin-plan-critic`, at most **three passes**.
    and the task's title, answer **no** to creating a branch, read the id from
    `Created task **NNN**`, then call `plan` with `action: "link"`, the `task` and the `card`.
 4. Stop. Tell the user, in their language: where the plan is, the phases and tasks in one line
-   each, what is still `unconfirmed`, and that progress and the next ready task come from the
-   `plan` tool's `status` and `next` actions. Nothing has been started.
+   each, what is still `unconfirmed`, and that `/marvin:plan-status <slug>` shows progress and
+   `/marvin:plan-next <slug>` starts the next ready task when they want it. Nothing has been
+   started.
 
 ## Changing an approved plan
 

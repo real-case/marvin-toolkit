@@ -72,6 +72,8 @@ export const COMMAND_BLURBS: Record<string, string> = {
   "pr-merge": "Merge a PR, then sync the base",
   // plan
   "plan-create": "Plan a large feature, stop at approval",
+  "plan-status": "Where each plan stands",
+  "plan-next": "Start the plan's next ready task",
   // task
   "task-start": "Spec out a task (Phase 1)",
   "task-implement": "Implement a ready spec",
@@ -184,6 +186,10 @@ export const COMMAND_DETAILS: Record<string, string> = {
   // plan
   "plan-create":
     "Plan a feature that needs several specs and PRs: scout the code, ask what it cannot answer, compare options, challenge hard-to-reverse decisions, write phases of one-PR tasks and review the plan. Stops at an approved plan under .marvin/plan/; starts no work.",
+  "plan-status":
+    "Show every implementation plan with its stage and progress, or one plan's phases and tasks with their cards, specs, PRs and what is ready to start. Derived from the board and the spec corpus, never updated by hand.",
+  "plan-next":
+    "Take the next ready task of an approved plan into the task pipeline: ensure a board card, build a self-contained plan brief with the criteria it owns and the decisions it inherits, hand it to task-start (or the autopilot), then link the spec and PR back.",
   // task
   "task-start":
     "Phase 1 of the task pipeline — a structured dialogue that produces an immutable, testable spec under .marvin/task/.",
@@ -285,6 +291,8 @@ export const COMMAND_EXAMPLES: Record<string, string> = {
   "pr-merge": "/marvin:pr-merge 42",
   // plan
   "plan-create": "/marvin:plan-create export reports to PDF",
+  "plan-status": "/marvin:plan-status pdf-export",
+  "plan-next": "/marvin:plan-next pdf-export autopilot",
   // task
   "task-start": "/marvin:task-start add pagination",
   "task-summary": "/marvin:task-summary add-pagination",
@@ -463,6 +471,16 @@ export const COMMAND_PROMPTS: Record<string, readonly string[]> = {
     "marvin, plan this feature before we build it",
     "marvin, make an implementation plan for the billing rewrite",
     "marvin, break this epic into phases",
+  ],
+  "plan-status": [
+    "marvin, where does the plan stand",
+    "marvin, show the progress of the pdf-export plan",
+    "marvin, which plan tasks are ready",
+  ],
+  "plan-next": [
+    "marvin, start the next task from the plan",
+    "marvin, continue the plan",
+    "marvin, take the next phase of the pdf-export plan",
   ],
   // task
   "task-start": [
