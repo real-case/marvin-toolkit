@@ -10,7 +10,7 @@ Marvin is a [Claude Code](https://docs.anthropic.com/en/docs/claude-code) plugin
 packages the whole development lifecycle as **one plugin, one MCP server, and one slash
 prefix** — `/marvin:`. Install it and you get structured, repeatable workflows for
 committing, reviewing, securing, documenting, and shipping code, all inside Claude Code.
-Under the hood it ships **67 prompts, 18 MCP tools, 16 agents, and 10 interactive widgets**
+Under the hood it ships **68 prompts, 18 MCP tools, 16 agents, and 10 interactive widgets**
 across nine command groups, built on a TypeScript MCP server that runs on Node.js 20 or
 later.
 
@@ -148,6 +148,7 @@ large feature, and every one of its tasks becomes one spec and one PR
 | `/marvin:plan-create` | Plan a large feature: questions, options, challenged decisions, phases of one-PR tasks, review. Stops at approval. |
 | `/marvin:plan-status` | Every plan with its stage and progress, or one plan's tasks with their cards, specs and PRs. |
 | `/marvin:plan-next` | Start the next ready task: a card, a plan brief, then `task-start` or the autopilot. |
+| `/marvin:plan-retro` | Close a phase or the plan: compare with what shipped, write process lessons. |
 
 The `marvin-plan-critic` and `marvin-plan-challenger` agents support `plan-create`.
 

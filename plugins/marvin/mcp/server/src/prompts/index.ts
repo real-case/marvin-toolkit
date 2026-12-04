@@ -150,7 +150,7 @@ export const PROMPTS: PromptDef[] = [
     name: "dashboard",
     description:
       "Marvin toolbox dashboard — task board, current work, recent handoffs, audit findings, artifact inventories with freshness, ADR corpus by status, lessons stats, and the local usage summary in one report.",
-    body: "Invoke the `dashboard` MCP tool from the `marvin` server. If the user named a section (project, board, work, handoffs, audits, artifacts, adr, lessons, usage, commands) in their message, pass it as `section`; otherwise call with no arguments. Present the report as-is; no preamble.",
+    body: "Invoke the `dashboard` MCP tool from the `marvin` server. If the user named a section (project, board, work, plans, handoffs, audits, artifacts, adr, lessons, usage, commands) in their message, pass it as `section`; otherwise call with no arguments. Present the report as-is; no preamble.",
   },
   {
     // Thin tool wrapper (inline body) — the unified read side of every report
@@ -244,6 +244,12 @@ export const PROMPTS: PromptDef[] = [
     description:
       "Start the next ready task of an approved implementation plan — make sure it has a card, build a plan brief (scope, owned acceptance criteria, inherited decisions and constraints) and hand it to task-start or the autopilot, then link the spec back to the plan.",
     skill: "plan-next",
+  },
+  {
+    name: "plan-retro",
+    description:
+      "Close a phase or a whole implementation plan with a retrospective — compare the approved plan with what shipped, record each surprise with the stage that should have caught it, write project lessons through the lessons tool, and keep changes to marvin itself as proposals.",
+    skill: "plan-retro",
   },
 
   // ── task (taskmaster spec pipeline) ──────────────────────────────────

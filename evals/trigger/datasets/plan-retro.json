@@ -1,0 +1,199 @@
+{
+  "skill": "plan-retro",
+  "target": "plan-retro",
+  "note": "mock_rate encodes the IDEAL outcome so `--decider mock` demonstrates the pipeline; real deciders ignore it and measure the description. plan-retro closes a finished phase or plan and writes process lessons; the near-misses are plan-create (a new or revised plan), plan-next (execution), plan-status (progress only), task-deliver (one spec's lessons) and a plain lessons lookup.",
+  "queries": [
+    {
+      "id": "pos-1",
+      "text": "run a retro on the pdf-export plan",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-2",
+      "text": "ретро по плану, первая фаза закончена",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-3",
+      "text": "close phase 1 of the billing plan and capture what we learned",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-4",
+      "text": "what did the plan get wrong? compare it with what we shipped",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-5",
+      "text": "the notifications plan is done, do a retrospective",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-6",
+      "text": "marvin plan retro",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-7",
+      "text": "phase 2 shipped; which surprises should planning have caught?",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-8",
+      "text": "wrap up the implementation plan with lessons learned",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-9",
+      "text": "сделай ретроспективу по завершённой фазе плана",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-10",
+      "text": "compare the approved plan with what actually landed and write lessons",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "neg-1",
+      "text": "plan the SSO migration before we build it",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "a new plan → plan-create",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-2",
+      "text": "start the next task from the plan",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "executing the plan → plan-next",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-3",
+      "text": "where does the pdf-export plan stand?",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "progress only → plan-status",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-4",
+      "text": "deliver this task and capture the lessons",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "one spec's delivery → task-deliver",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-5",
+      "text": "search the lessons for flaky test advice",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "a lessons lookup, no retro",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-6",
+      "text": "debug why the export job crashes",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "one failure → debug",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-7",
+      "text": "add a lesson: always pin the node version in CI",
+      "should_trigger": false,
+      "split": "validation",
+      "kind": "negative",
+      "note": "a single lesson, no retro",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-8",
+      "text": "revise the plan after the review",
+      "should_trigger": false,
+      "split": "validation",
+      "kind": "negative",
+      "note": "changing a plan → plan-create",
+      "mock_rate": 0
+    },
+    {
+      "id": "cmp-win-1",
+      "text": "phase 1 of the pdf-export plan is done, close it with a retro",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "competition",
+      "winner": "plan-retro",
+      "mock_rate": 1,
+      "note": "a finished plan phase → plan-retro, not task-deliver"
+    },
+    {
+      "id": "cmp-win-2",
+      "text": "what should our planning have caught on the billing plan?",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "competition",
+      "winner": "plan-retro",
+      "mock_rate": 1,
+      "note": "plan versus outcome → plan-retro beats plan-status"
+    },
+    {
+      "id": "cmp-lose-1",
+      "text": "start the next ready task of the pdf-export plan",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "competition",
+      "winner": "plan-next",
+      "mock_rate": 0,
+      "note": "executing → plan-next wins"
+    },
+    {
+      "id": "cmp-lose-2",
+      "text": "merge done, deliver the spec and record lessons",
+      "should_trigger": false,
+      "split": "validation",
+      "kind": "competition",
+      "winner": "task-deliver",
+      "mock_rate": 0,
+      "note": "one spec's delivery → task-deliver wins"
+    }
+  ]
+}

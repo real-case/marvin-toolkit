@@ -5,6 +5,10 @@ import { mkdtempSync, mkdirSync, writeFileSync, rmSync, utimesSync } from "node:
 import { tmpdir } from "node:os";
 import { DashboardState } from "@marvin-toolkit/mcp-shared/contracts";
 import { callTool } from "./_driver.mjs";
+import { importTs } from "./_tsload.mjs";
+import { goodGraph } from "./_plan-fixture.mjs";
+
+const { buildPlanTool } = await importTs("src/tools/plan.ts");
 
 /** Call the `dashboard` tool once against the given project dir. */
 function callDashboard(dir, args = {}) {
@@ -691,6 +695,64 @@ test("dashboard renders the metrics line from the records under .marvin/metrics 
     const narrowed = textOf(await callDashboard(dir, { section: "metrics" }));
     assert.ok(narrowed.includes("## Metrics"));
     assert.ok(!narrowed.includes("## Lessons"));
+  } finally {
+    rmSync(dir, { recursive: true, force: true });
+  }
+});
+
+test("plans: zero state on a fresh project, then one row per plan with its stage and ready tasks (ADR-0063)", async () => {
+  const dir = mkdtempSync(join(tmpdir(), "marvin-dash-plans-"));
+  try {
+    const fresh = await callDashboard(dir);
+    assert.match(
+      textOf(fresh),
+      /## Plans\n- _No plans yet — `\/marvin:plan-create` plans a large feature\._/,
+    );
+    assert.deepEqual(fresh.structuredContent.plans, []);
+
+    const plan = buildPlanTool({
+      projectDir: dir,
+      configPath: join(dir, ".marvin", "config.json"),
+      tasksDir: join(dir, ".marvin", "track"),
+      planDir: join(dir, ".marvin", "plan"),
+    });
+    const run = async (args) => {
+      const r = await plan.handler(args);
+      assert.ok(!r.isError, JSON.stringify(r.content));
+    };
+    await run({ action: "init", slug: "report-export", title: "Report export" });
+    await run({
+      action: "revise",
+      slug: "report-export",
+      graph: goodGraph(),
+      change: "first draft",
+      reason: "planning",
+    });
+    await run({ action: "approve", slug: "report-export", user_approved: true });
+
+    const result = await callDashboard(dir);
+    assert.match(
+      textOf(result),
+      /## Plans\n- `report-export` Report export · approved v1\.0 · approved · 0\/3 done · ready: P1\.T1/,
+    );
+    const sc = result.structuredContent;
+    assert.ok(DashboardState.safeParse(sc).success, JSON.stringify(sc.plans));
+    assert.deepEqual(sc.plans, [
+      {
+        slug: "report-export",
+        title: "Report export",
+        status: "approved",
+        version: "1.0",
+        stage: "approved",
+        done: 0,
+        total: 3,
+        ready: ["P1.T1"],
+      },
+    ]);
+
+    const narrowed = textOf(await callDashboard(dir, { section: "plans" }));
+    assert.ok(narrowed.includes("## Plans"));
+    assert.ok(!narrowed.includes("## Handoffs"));
   } finally {
     rmSync(dir, { recursive: true, force: true });
   }
