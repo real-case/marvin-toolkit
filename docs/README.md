@@ -84,6 +84,7 @@ still-relevant rationale is folded into ADR-0001, ADR-0013, and ADR-0018.
 | [0060](./adr/0060-external-mcp-servers-opt-in.md) | External documentation MCP servers are opt-in | Accepted |
 | [0061](./adr/0061-autopilot-children-os-sandbox.md) | Autopilot children run Bash in Claude Code's OS sandbox | Accepted |
 | [0062](./adr/0062-critics-converge.md) | Critics that converge: a ledger on re-dispatch, a coverage matrix, one severity rubric | Accepted |
+| [0063](./adr/0063-plan-command-family.md) | Implementation plans are a `plan-*` layer above the task pipeline | Accepted |
 
 ## Work in progress
 
