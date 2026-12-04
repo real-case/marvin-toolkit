@@ -118,6 +118,7 @@ const REQUIRED_TOOLS = [
   "pipeline",
   "autopilot-report",
   "hunt",
+  "plan",
 ];
 
 /**
