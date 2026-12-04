@@ -54,8 +54,10 @@ bypass.
    - `/marvin:plan-create` (skill-backed) takes a feature from a request to an approved plan:
      scout the codebase, ask the requirement questions the code cannot answer, propose two or
      three options that differ in kind, challenge the decisions that are hard to reverse, write
-     the phased plan, review it, and get one approval. On approval it creates one board card per
-     plan task.
+     the phased plan, review it, and get one approval. That is where it stops: an approved plan
+     is a finished result on its own, and nothing is started. Board cards, one per plan task, are
+     created only when the user asks for them at approval or later through `plan-next`. The plan
+     is self-contained, so a person or another tool can carry it out without marvin.
    - `/marvin:plan-status` (an inline tool wrapper) shows each phase and task with its card,
      spec and pull request, and what is ready to start.
    - `/marvin:plan-next` (skill-backed) picks the next plan task whose dependencies have shipped
