@@ -24,6 +24,7 @@ import { buildReportTool } from "./tools/report.js";
 import { buildPipelineTool } from "./tools/pipeline.js";
 import { buildAutopilotReportTool } from "./tools/autopilot-report.js";
 import { buildHuntTool } from "./tools/hunt.js";
+import { buildPlanTool } from "./tools/plan.js";
 import { buildWidgetResources } from "./resources/widgets.js";
 
 // Injected at build time from this server's package.json (see tsup.config.ts) so the
@@ -81,6 +82,8 @@ await runPackServer({
         buildAutopilotReportTool(),
         // The bug hunter's state (ADR-0053/0054): ledger, flow map, coverage, runs, reports.
         buildHuntTool(server, env),
+        // Implementation plans for large features (ADR-0063): plan.json, shape rules, derived progress.
+        buildPlanTool(env),
       ],
       // MCP Apps `ui://` widget documents (ADR-0024). Registering these advertises
       // the `resources` capability; each is served from the committed HTML under

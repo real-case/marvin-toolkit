@@ -431,6 +431,7 @@ the rest exist mainly for test isolation, and each defaults to a subdirectory of
 | `MARVIN_REPORT_DIR` | `.marvin/report` | The triage baseline — local and self-ignoring, written only on a `snapshot`. |
 | `MARVIN_METRICS_DIR` | `.marvin/metrics` | The task-metrics records, one per spec. |
 | `MARVIN_HUNT_DIR` | `.marvin/hunt` | The bug hunter's ledger, flow map, coverage, runs and reports. |
+| `MARVIN_PLAN_DIR` | `.marvin/plan` | Implementation plans: one directory per plan with `plan.json`, `plan.md` and the planning files. |
 | `MARVIN_HOOKS_DISABLED` | unset | Set to exactly `1` to disable both blocking hooks. Read by the hooks, not by the server. |
 
 `MARVIN_HOOKS_DISABLED` is the one variable in this table whose scope is a **session**

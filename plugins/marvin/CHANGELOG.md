@@ -6,6 +6,24 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.46.0] — 2026-12-04
+
+### Added
+
+- **The `plan` tool, the state behind implementation plans for large features**
+  ([ADR-0063](../../docs/adr/0063-plan-command-family.md)). A plan holds what several specs and
+  pull requests share: requirements, acceptance criteria, phases and tasks, with each task sized
+  to one spec. The tool keeps `plan.json` under `.marvin/plan/<slug>/` (`MARVIN_PLAN_DIR`) with
+  seven actions. `init` and `revise` write the plan and log every change. `validate` refuses a
+  broken plan: a requirement with no criterion, a criterion no task delivers, an unknown
+  reference, a dependency cycle or a dependency on a later phase, or a phase exit only a later
+  phase can meet. `approve` needs the user's approval, sets version 1.0, keeps an approved copy
+  and starts nothing. A significant change to an approved plan, such as editing a requirement or
+  a criterion, needs the user's approval again. `link` attaches a board card, spec or pull
+  request to a task, and `status` and `next` derive progress from the board and the spec corpus
+  on every call, so a merged slice moves the plan without anyone updating it. The `plan-*`
+  commands that drive the tool follow in the next releases.
+
 ## [0.44.0] — 2026-11-30
 
 ### Changed

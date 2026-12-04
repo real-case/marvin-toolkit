@@ -267,7 +267,7 @@ The panel is additive, so a text-only host shows the same information as text.
 
 ## Deterministic MCP tools
 
-Where determinism matters, the prompts delegate to seventeen typed MCP tools, each declaring
+Where determinism matters, the prompts delegate to eighteen typed MCP tools, each declaring
 a zod input schema. The commands above invoke them, and the model can call them directly,
 but they are not typed as slash commands.
 
@@ -290,6 +290,7 @@ but they are not typed as slash commands.
 | `pipeline` | The autopilot pipeline's read-only door — `paths` locates the `marvin-pipe` CLI and its assets, `status` reads one run back. Runs are driven by the CLI, never by this tool. |
 | `autopilot-report` | One periodic status report of an autopilot run as a card, written by `marvin-pipe await --report-min` ([ADR-0051](./adr/0051-periodic-autopilot-status-card.md)). |
 | `hunt` | The bug hunter's state under `.marvin/hunt/` — runs, hotspots, flow map, the append-only findings ledger, the verification protocol, coverage, triage and reports. Never edits source, commits or pushes. |
+| `plan` | Implementation plans under `.marvin/plan/<slug>/` — the plan's requirements, criteria, phases and tasks, the shape rules that refuse a broken plan, approval, links to cards, specs and pull requests, and progress derived from the board and the spec corpus. Never writes `plan.md`, code or cards. |
 
 ## Agents
 

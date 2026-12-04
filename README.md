@@ -10,7 +10,7 @@ Marvin is a [Claude Code](https://docs.anthropic.com/en/docs/claude-code) plugin
 packages the whole development lifecycle as **one plugin, one MCP server, and one slash
 prefix** — `/marvin:`. Install it and you get structured, repeatable workflows for
 committing, reviewing, securing, documenting, and shipping code, all inside Claude Code.
-Under the hood it ships **64 prompts, 17 MCP tools, 14 agents, and 10 interactive widgets**
+Under the hood it ships **64 prompts, 18 MCP tools, 14 agents, and 10 interactive widgets**
 across nine command groups, built on a TypeScript MCP server that runs on Node.js 20 or
 later.
 

@@ -103,7 +103,7 @@ test("counts equal an independent recount of the plugin sources", async () => {
   // grows: the site's advertised counts are a deliberate, guarded number.
   assert.deepEqual(catalog.counts, {
     prompts: PROMPTS.length,
-    tools: 17,
+    tools: 18,
     agents: 14,
     widgets: 10,
     version: plugin.version,

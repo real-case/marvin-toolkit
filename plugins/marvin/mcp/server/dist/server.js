@@ -1,5 +1,5 @@
 import { createRequire } from 'node:module';
-import { readFileSync, appendFileSync, mkdirSync, existsSync, writeFileSync, statSync, renameSync, readdirSync, realpathSync, lstatSync, unlinkSync } from 'fs';
+import { readFileSync, appendFileSync, mkdirSync, existsSync, writeFileSync, statSync, renameSync, readdirSync, realpathSync, lstatSync, unlinkSync, copyFileSync } from 'fs';
 import { join, dirname, posix, basename, isAbsolute, relative, sep, resolve } from 'path';
 import { fileURLToPath } from 'url';
 import process2 from 'process';
@@ -29339,6 +29339,7 @@ function loadEnv(env2 = process.env) {
   const reportDir = env2.MARVIN_REPORT_DIR ?? join(projectDir, ".marvin", "report");
   const metricsDir = env2.MARVIN_METRICS_DIR ?? join(projectDir, ".marvin", "metrics");
   const huntDir = env2.MARVIN_HUNT_DIR ?? join(projectDir, ".marvin", "hunt");
+  const planDir = env2.MARVIN_PLAN_DIR ?? join(projectDir, ".marvin", "plan");
   return {
     projectDir,
     tasksDir,
@@ -29350,7 +29351,8 @@ function loadEnv(env2 = process.env) {
     usageDir,
     reportDir,
     metricsDir,
-    huntDir
+    huntDir,
+    planDir
   };
 }
 function validatePrefix(prefix) {
@@ -30327,25 +30329,25 @@ function parseAdrFile(raw, filename, relPath) {
   const nameMatch = filename.match(FILENAME_RE);
   const number3 = nameMatch ? Number(nameMatch[1]) : null;
   const slug = nameMatch?.[2] ?? "";
-  const fail2 = (kind, reason) => ({
+  const fail3 = (kind, reason) => ({
     ok: false,
     malformed: { filename, number: number3, kind, reason }
   });
   if (!nameMatch || number3 === null) {
-    return fail2("missing-title", `filename does not match NNNN-<slug>.md`);
+    return fail3("missing-title", `filename does not match NNNN-<slug>.md`);
   }
   const title = extractTitle(raw);
-  if (!title) return fail2("missing-title", "no `# <title>` heading found");
+  if (!title) return fail3("missing-title", "no `# <title>` heading found");
   const statusSource = extractStatusSource(raw);
   if (!statusSource) {
-    return fail2(
+    return fail3(
       "missing-status",
       "no status header found (neither a `| Status | \u2026 |` table row nor a `## Status` section)"
     );
   }
   const status2 = normalizeStatus(statusSource.text);
   if (!status2) {
-    return fail2(
+    return fail3(
       "invalid-status",
       `status "${compact(statusSource.text)}" is not in the vocabulary (${ADR_STATUSES.join(" | ")})`
     );
@@ -31012,14 +31014,14 @@ ${problems.map((p) => `- ${p}`).join("\n")}
 Fix the record and retry; nothing was written.`
     );
   }
-  const today = isoToday();
-  const stamped = stampAccepted(raw, record2.style, today);
+  const today2 = isoToday();
+  const stamped = stampAccepted(raw, record2.style, today2);
   if (!stamped.ok) return err(`Cannot stamp ADR-${formatAdrId(record2.number)}: ${stamped.error}.`);
   writeAdrFileAtomic(join(ctx.dir.abs, record2.filename), stamped.text);
   const fresh = loadContext(env2);
   const updated = fresh.corpus.records.find((r) => r.number === record2.number);
   const lines = [
-    `Accepted **ADR-${formatAdrId(record2.number)} \u2014 ${record2.title}**, dated ${today}.`,
+    `Accepted **ADR-${formatAdrId(record2.number)} \u2014 ${record2.title}**, dated ${today2}.`,
     `File: \`${record2.path}\``
   ];
   appendIndexReminder(lines, fresh);
@@ -31046,7 +31048,7 @@ function runSupersede(env2, ctx, input) {
       `ADR-${formatAdrId(old.number)} is already superseded${old.superseded_by.length > 0 ? ` by ${old.superseded_by.map((n) => `ADR-${formatAdrId(n)}`).join(", ")}` : ""}.`
     );
   }
-  const today = isoToday();
+  const today2 = isoToday();
   let successor;
   if (input.successor !== void 0) {
     if (input.successor === old.number) {
@@ -31079,7 +31081,7 @@ function runSupersede(env2, ctx, input) {
     if (existsSync(path)) {
       return err(`\`${ctx.dir.rel}/${filename}\` already exists \u2014 nothing was written.`);
     }
-    writeAdrFileAtomic(path, renderAdrSkeleton({ number: number3, title, date: today, supersedes: old }));
+    writeAdrFileAtomic(path, renderAdrSkeleton({ number: number3, title, date: today2, supersedes: old }));
     successor = { number: number3, filename, created: true };
   }
   const oldRaw = readFileSync(join(ctx.dir.abs, old.filename), "utf8");
@@ -34534,15 +34536,15 @@ function pruneCandidates(memoryDir, now = /* @__PURE__ */ new Date()) {
   const all = readAllLessons(memoryDir);
   const cutoff = new Date(now.getTime() - STALE_AFTER_DAYS2 * 24 * 60 * 60 * 1e3).toISOString().slice(0, 10);
   const stale = all.filter((l) => l.created !== "" && l.created < cutoff);
-  const duplicates = [];
+  const duplicates2 = [];
   for (let i = 0; i < all.length; i += 1) {
     for (let j = i + 1; j < all.length; j += 1) {
       if (titleSimilarity(all[i].title, all[j].title) >= NEAR_DUPLICATE_THRESHOLD) {
-        duplicates.push([all[i], all[j]]);
+        duplicates2.push([all[i], all[j]]);
       }
     }
   }
-  return { stale, duplicates };
+  return { stale, duplicates: duplicates2 };
 }
 function deleteLesson(memoryDir, slug) {
   const lesson = readAllLessons(memoryDir).find((l) => l.slug === slug);
@@ -40037,21 +40039,21 @@ async function runPrune(server, memoryDir, input) {
     if (total === 0) {
       return ok4("No lessons captured yet in `.marvin/memory` \u2014 nothing to prune.");
     }
-    const { stale, duplicates } = pruneCandidates(memoryDir);
-    if (stale.length === 0 && duplicates.length === 0) {
+    const { stale, duplicates: duplicates2 } = pruneCandidates(memoryDir);
+    if (stale.length === 0 && duplicates2.length === 0) {
       return ok4(
         `No prune candidates \u2014 none of the ${total} lesson(s) look stale (older than ${STALE_AFTER_DAYS2} days) or duplicated.`
       );
     }
-    const out = [`# Prune candidates (${stale.length + duplicates.length})`, ""];
+    const out = [`# Prune candidates (${stale.length + duplicates2.length})`, ""];
     if (stale.length > 0) {
       out.push(`## Stale \u2014 created more than ${STALE_AFTER_DAYS2} days ago`);
       for (const l of stale) out.push(`- **${l.slug}** \u2014 ${l.title} (\`${l.type}\`, ${l.created})`);
       out.push("");
     }
-    if (duplicates.length > 0) {
+    if (duplicates2.length > 0) {
       out.push("## Possible duplicates \u2014 near-identical titles");
-      for (const [a, b] of duplicates) {
+      for (const [a, b] of duplicates2) {
         out.push(`- **${a.slug}** ("${a.title}") \u2194 **${b.slug}** ("${b.title}")`);
       }
       out.push("");
@@ -42920,6 +42922,83 @@ var HuntRun = external_exports.object({
   summary: external_exports.string().optional()
 }).strict();
 
+// ../../../../packages/marvin-mcp-shared/dist/contracts/plan.js
+var PLAN_STATE_VERSION = 1;
+var PlanSlug = external_exports.string().max(64).regex(/^[a-z0-9]+(?:-[a-z0-9]+)*$/, "a plan slug is kebab-case: lowercase letters, digits, -");
+var PlanStatus = external_exports.enum(["draft", "approved"]);
+var RequirementId = external_exports.string().regex(/^(FR|NFR)-\d+$/, "FR-<n> or NFR-<n>");
+var CriterionId = external_exports.string().regex(/^AC-\d+$/, "AC-<n>");
+var PhaseId = external_exports.string().regex(/^P\d+$/, "P<n>");
+var PlanTaskId = external_exports.string().regex(/^P\d+\.T\d+$/, "P<n>.T<m>");
+var Requirement = external_exports.object({
+  id: RequirementId,
+  text: external_exports.string().min(1),
+  priority: external_exports.enum(["must", "should", "could"])
+}).strict();
+var Criterion2 = external_exports.object({
+  id: CriterionId,
+  title: external_exports.string().min(1),
+  /** The requirements this criterion proves. */
+  covers: external_exports.array(RequirementId).min(1)
+}).strict();
+var PlanTaskLinks = external_exports.object({
+  /** Board card id (`.marvin/track/<id>-*.md`). */
+  card: external_exports.string().regex(/^\d{3}$/, "a card id is three digits").optional(),
+  /** Spec slug in the spec corpus. */
+  spec: PlanSlug.optional(),
+  /** Pull request URL. */
+  pr: external_exports.string().url().optional()
+}).strict();
+var PlanTask = external_exports.object({
+  id: PlanTaskId,
+  title: external_exports.string().min(1),
+  depends_on: external_exports.array(PlanTaskId).default([]),
+  /** Acceptance criteria this task makes pass. */
+  delivers: external_exports.array(CriterionId).default([]),
+  /** Requirements this task serves. Empty only for a task another task depends on. */
+  serves: external_exports.array(RequirementId).default([]),
+  links: PlanTaskLinks.default({})
+}).strict();
+var PlanPhase = external_exports.object({
+  id: PhaseId,
+  name: external_exports.string().min(1),
+  /** The working increment this phase delivers. */
+  goal: external_exports.string().min(1),
+  /** Acceptance criteria that must pass for the phase to be done. */
+  exit: external_exports.array(CriterionId).default([]),
+  rollback: external_exports.string().min(1),
+  tasks: external_exports.array(PlanTask).default([])
+}).strict();
+var PlanGraph = external_exports.object({
+  requirements: external_exports.array(Requirement).default([]),
+  criteria: external_exports.array(Criterion2).default([]),
+  phases: external_exports.array(PlanPhase).default([])
+}).strict();
+var PlanChange = external_exports.object({
+  version: external_exports.string().regex(/^\d+\.\d+$/),
+  date: external_exports.string().regex(/^\d{4}-\d{2}-\d{2}$/),
+  change: external_exports.string().min(1),
+  reason: external_exports.string().min(1),
+  /** A change to a requirement, a criterion, a public contract or a recorded decision. */
+  significant: external_exports.boolean()
+}).strict();
+var PlanState = external_exports.object({
+  v: external_exports.literal(PLAN_STATE_VERSION),
+  slug: PlanSlug,
+  title: external_exports.string().min(1),
+  status: PlanStatus,
+  /** `0.<n>` while a draft; `1.0` at approval; the minor number grows with each revision. */
+  version: external_exports.string().regex(/^\d+\.\d+$/),
+  created: external_exports.string().datetime(),
+  updated: external_exports.string().datetime(),
+  approved_at: external_exports.string().datetime().optional(),
+  requirements: external_exports.array(Requirement),
+  criteria: external_exports.array(Criterion2),
+  phases: external_exports.array(PlanPhase),
+  changelog: external_exports.array(PlanChange)
+}).strict();
+external_exports.enum(["draft", "waiting", "ready", "active", "blocked", "done"]);
+
 // src/lib/hunt-ledger.ts
 function fingerprintClaim(claim) {
   const primary = claim.location.files[0]?.path ?? claim.location.route ?? claim.location.component;
@@ -44630,8 +44709,723 @@ function huntStatus(env2) {
   });
 }
 
+// src/lib/plan-graph.ts
+function allTasks(graph) {
+  const out = [];
+  graph.phases.forEach((phase, index) => {
+    for (const task of phase.tasks) out.push({ task, phase, index });
+  });
+  return out;
+}
+function duplicates(ids) {
+  const seen = /* @__PURE__ */ new Set();
+  const dup = /* @__PURE__ */ new Set();
+  for (const id of ids) (seen.has(id) ? dup : seen).add(id);
+  return [...dup];
+}
+function validatePlan(graph) {
+  const issues = [];
+  const add = (code2, message) => issues.push({ code: code2, message });
+  const tasks = allTasks(graph);
+  if (graph.requirements.length === 0) add("no-requirements", "the plan has no requirements");
+  if (graph.phases.length === 0) add("no-phases", "the plan has no phases");
+  const groups = [
+    ["requirement", graph.requirements.map((r) => r.id)],
+    ["criterion", graph.criteria.map((c) => c.id)],
+    ["phase", graph.phases.map((p) => p.id)],
+    ["task", tasks.map((t) => t.task.id)]
+  ];
+  for (const [kind, ids] of groups) {
+    for (const id of duplicates(ids)) add("duplicate-id", `${kind} ${id} is defined twice`);
+  }
+  const reqIds = new Set(graph.requirements.map((r) => r.id));
+  const acIds = new Set(graph.criteria.map((c) => c.id));
+  const taskPhase = new Map(tasks.map((t) => [t.task.id, t.index]));
+  for (const c of graph.criteria) {
+    for (const r of c.covers) {
+      if (!reqIds.has(r)) add("unknown-ref", `${c.id} covers ${r}, which is not a requirement`);
+    }
+  }
+  for (const p of graph.phases) {
+    for (const ac of p.exit) {
+      if (!acIds.has(ac)) add("unknown-ref", `${p.id} exit cites ${ac}, which is not a criterion`);
+    }
+  }
+  for (const { task, phase } of tasks) {
+    if (!task.id.startsWith(`${phase.id}.`)) {
+      add(
+        "task-phase-mismatch",
+        `${task.id} sits in ${phase.id}; its id must start with ${phase.id}.`
+      );
+    }
+    for (const ac of task.delivers) {
+      if (!acIds.has(ac)) add("unknown-ref", `${task.id} delivers ${ac}, which is not a criterion`);
+    }
+    for (const r of task.serves) {
+      if (!reqIds.has(r)) add("unknown-ref", `${task.id} serves ${r}, which is not a requirement`);
+    }
+    for (const d of task.depends_on) {
+      if (!taskPhase.has(d)) add("unknown-ref", `${task.id} depends on ${d}, which is not a task`);
+    }
+  }
+  const covered = new Set(graph.criteria.flatMap((c) => c.covers));
+  for (const r of graph.requirements) {
+    if (r.id.startsWith("FR-") && !covered.has(r.id)) {
+      add("requirement-without-criterion", `${r.id} has no acceptance criterion`);
+    }
+  }
+  const delivered = /* @__PURE__ */ new Map();
+  for (const { task, index } of tasks) {
+    for (const ac of task.delivers) delivered.set(ac, [...delivered.get(ac) ?? [], index]);
+  }
+  for (const c of graph.criteria) {
+    if (!delivered.has(c.id)) add("criterion-undelivered", `${c.id} is delivered by no task`);
+  }
+  const dependedOn = new Set(tasks.flatMap((t) => t.task.depends_on));
+  for (const { task } of tasks) {
+    if (task.serves.length === 0 && !dependedOn.has(task.id)) {
+      add("task-without-requirement", `${task.id} serves no requirement and no task depends on it`);
+    }
+  }
+  graph.phases.forEach((p, index) => {
+    if (p.tasks.length === 0) add("phase-empty", `${p.id} has no tasks`);
+    if (p.exit.length === 0) add("phase-without-exit", `${p.id} cites no criterion in its exit`);
+    for (const ac of p.exit) {
+      const at = delivered.get(ac);
+      if (at && Math.min(...at) > index) {
+        add("exit-delivered-later", `${p.id} exit cites ${ac}, which only a later phase delivers`);
+      }
+    }
+  });
+  for (const { task, index } of tasks) {
+    for (const d of task.depends_on) {
+      const at = taskPhase.get(d);
+      if (at !== void 0 && at > index) {
+        add("forward-dependency", `${task.id} depends on ${d}, which is in a later phase`);
+      }
+    }
+  }
+  for (const cycle of dependencyCycles(tasks.map((t) => t.task))) {
+    add("dependency-cycle", `dependency cycle: ${cycle.join(" -> ")}`);
+  }
+  return issues;
+}
+function dependencyCycles(tasks) {
+  const deps = new Map(tasks.map((t) => [t.id, t.depends_on]));
+  const state = /* @__PURE__ */ new Map();
+  const cycles = [];
+  const stack = [];
+  const visit = (id) => {
+    state.set(id, "open");
+    stack.push(id);
+    for (const d of deps.get(id) ?? []) {
+      if (!deps.has(d)) continue;
+      const s = state.get(d);
+      if (s === "open") cycles.push([...stack.slice(stack.indexOf(d)), d]);
+      else if (s === void 0) visit(d);
+    }
+    stack.pop();
+    state.set(id, "closed");
+  };
+  for (const t of tasks) if (!state.has(t.id)) visit(t.id);
+  return cycles;
+}
+function significantChanges(before, after) {
+  const reasons = [];
+  const diff = (kind, a, b) => {
+    const left = new Map(a.map((x) => [x.id, JSON.stringify(x)]));
+    const right = new Map(b.map((x) => [x.id, JSON.stringify(x)]));
+    for (const [id, v] of left) {
+      if (!right.has(id)) reasons.push(`${kind} ${id} removed`);
+      else if (right.get(id) !== v) reasons.push(`${kind} ${id} changed`);
+    }
+    for (const id of right.keys()) if (!left.has(id)) reasons.push(`${kind} ${id} added`);
+  };
+  diff("requirement", before.requirements, after.requirements);
+  diff("criterion", before.criteria, after.criteria);
+  const kept = new Set(allTasks(after).map((t) => t.task.id));
+  for (const { task } of allTasks(before)) {
+    const linked = task.links.card || task.links.spec || task.links.pr;
+    if (linked && !kept.has(task.id))
+      reasons.push(`task ${task.id} removed though work on it started`);
+  }
+  return reasons;
+}
+function keepLinks(before, after) {
+  const old = new Map(allTasks(before).map((t) => [t.task.id, t.task.links]));
+  return {
+    ...after,
+    phases: after.phases.map((p) => ({
+      ...p,
+      tasks: p.tasks.map((t) => ({ ...t, links: { ...old.get(t.id) ?? {}, ...t.links } }))
+    }))
+  };
+}
+function bumpMinor(version2) {
+  const [major, minor] = version2.split(".").map(Number);
+  return `${major}.${(minor ?? 0) + 1}`;
+}
+function ownState(facts) {
+  if (facts.specStatus === "shipped" || facts.cardRole === "done") return "done";
+  if (facts.cardRole === "blocked") return "blocked";
+  if (facts.cardRole === "wip" || facts.cardRole === "review") return "active";
+  if (facts.specStatus && facts.specStatus !== "superseded") return "active";
+  return null;
+}
+function deriveProgress(plan, factsFor) {
+  const entries = allTasks(plan);
+  const own = new Map(entries.map(({ task }) => [task.id, { task, facts: factsFor(task) }]));
+  const isDone = (id) => {
+    const e = own.get(id);
+    return e ? ownState(e.facts) === "done" : false;
+  };
+  const tasks = entries.map(({ task, phase }) => {
+    const { facts } = own.get(task.id);
+    const waiting = task.depends_on.filter((d) => !isDone(d));
+    const mine = ownState(facts);
+    let state;
+    if (mine) state = mine;
+    else if (plan.status === "draft") state = "draft";
+    else state = waiting.length === 0 ? "ready" : "waiting";
+    return {
+      id: task.id,
+      title: task.title,
+      phase: phase.id,
+      state,
+      depends_on: task.depends_on,
+      waiting_on: state === "waiting" || state === "draft" ? waiting : [],
+      links: task.links,
+      card_role: facts.cardRole,
+      spec_status: facts.specStatus
+    };
+  });
+  const phases = plan.phases.map((p) => {
+    const mine = tasks.filter((t) => t.phase === p.id);
+    const done = mine.filter((t) => t.state === "done").length;
+    const started = mine.some(
+      (t) => t.state === "active" || t.state === "done" || t.state === "blocked"
+    );
+    return {
+      id: p.id,
+      name: p.name,
+      state: mine.length > 0 && done === mine.length ? "done" : started ? "active" : "pending",
+      done,
+      total: mine.length
+    };
+  });
+  const allDone = tasks.length > 0 && tasks.every((t) => t.state === "done");
+  const anyStarted = tasks.some(
+    (t) => t.state === "active" || t.state === "done" || t.state === "blocked"
+  );
+  return {
+    slug: plan.slug,
+    title: plan.title,
+    status: plan.status,
+    version: plan.version,
+    stage: plan.status === "draft" ? "draft" : allDone ? "done" : anyStarted ? "in-progress" : "approved",
+    phases,
+    tasks,
+    ready: tasks.filter((t) => t.state === "ready").map((t) => t.id)
+  };
+}
+function renderProgress(p) {
+  const lines = [
+    `# Plan ${p.slug} \u2014 ${p.title}`,
+    "",
+    `Status: ${p.status} \xB7 version ${p.version} \xB7 stage: ${p.stage}`,
+    "",
+    "| Phase | State | Tasks done |",
+    "|---|---|---|",
+    ...p.phases.map((ph) => `| ${ph.id} \u2014 ${ph.name} | ${ph.state} | ${ph.done}/${ph.total} |`),
+    "",
+    "| Task | State | Card | Spec | PR | Waiting on |",
+    "|---|---|---|---|---|---|",
+    ...p.tasks.map(
+      (t) => `| ${t.id} \u2014 ${t.title} | ${t.state} | ${t.links.card ?? "\u2014"} | ${t.links.spec ?? "\u2014"} | ${t.links.pr ?? "\u2014"} | ${t.waiting_on.join(", ") || "\u2014"} |`
+    ),
+    "",
+    `Ready: ${p.ready.join(", ") || "none"}`
+  ];
+  return lines.join("\n");
+}
+var PLAN_FILE = "plan.json";
+var PLAN_DOC = "plan.md";
+var APPROVED_FILE = "plan.approved.json";
+var APPROVED_DOC = "plan.approved.md";
+var PlanStateError = class extends Error {
+};
+function planPath(planDir, slug) {
+  const parsed = PlanSlug.safeParse(slug);
+  if (!parsed.success) throw new PlanStateError(`"${slug}" is not a plan slug (kebab-case).`);
+  return join(planDir, slug);
+}
+function planExists(planDir, slug) {
+  return existsSync(join(planPath(planDir, slug), PLAN_FILE));
+}
+function parsePlan(raw, where) {
+  let json;
+  try {
+    json = JSON.parse(raw);
+  } catch {
+    throw new PlanStateError(`${where} is not valid JSON.`);
+  }
+  const v = json?.v;
+  if (typeof v === "number" && v > PLAN_STATE_VERSION) {
+    throw new PlanStateError(
+      `${where} was written by a newer marvin (state version ${v}, this one reads ${PLAN_STATE_VERSION}). Update marvin before touching this plan.`
+    );
+  }
+  const parsed = PlanState.safeParse(json);
+  if (!parsed.success) {
+    const detail = parsed.error.issues.slice(0, 6).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+    throw new PlanStateError(`${where} does not match the plan contract: ${detail}`);
+  }
+  return parsed.data;
+}
+function readPlan(planDir, slug) {
+  const file = join(planPath(planDir, slug), PLAN_FILE);
+  if (!existsSync(file)) {
+    throw new PlanStateError(`no plan "${slug}" (expected ${file}). Start one with action init.`);
+  }
+  return parsePlan(readFileSync(file, "utf8"), `.marvin/plan/${slug}/${PLAN_FILE}`);
+}
+function writePlan(planDir, plan) {
+  const parsed = PlanState.safeParse(plan);
+  if (!parsed.success) {
+    throw new PlanStateError(
+      `refusing to write an invalid plan: ${parsed.error.issues[0]?.path.join(".")}: ${parsed.error.issues[0]?.message}`
+    );
+  }
+  const dir = planPath(planDir, plan.slug);
+  mkdirSync(dir, { recursive: true });
+  const file = join(dir, PLAN_FILE);
+  const tmp = `${file}.tmp`;
+  writeFileSync(tmp, `${JSON.stringify(parsed.data, null, 2)}
+`, "utf8");
+  renameSync(tmp, file);
+}
+function snapshotApproved(planDir, slug) {
+  const dir = planPath(planDir, slug);
+  const copied = [];
+  copyFileSync(join(dir, PLAN_FILE), join(dir, APPROVED_FILE));
+  copied.push(APPROVED_FILE);
+  if (existsSync(join(dir, PLAN_DOC))) {
+    copyFileSync(join(dir, PLAN_DOC), join(dir, APPROVED_DOC));
+    copied.push(APPROVED_DOC);
+  }
+  return copied;
+}
+function listPlans(planDir) {
+  const out = { plans: [], unreadable: [] };
+  if (!existsSync(planDir)) return out;
+  for (const entry of readdirSync(planDir, { withFileTypes: true })) {
+    if (!entry.isDirectory()) continue;
+    if (!PlanSlug.safeParse(entry.name).success) continue;
+    if (!existsSync(join(planDir, entry.name, PLAN_FILE))) continue;
+    try {
+      out.plans.push(readPlan(planDir, entry.name));
+    } catch (err3) {
+      out.unreadable.push({ slug: entry.name, reason: err3.message });
+    }
+  }
+  out.plans.sort((a, b) => a.slug.localeCompare(b.slug));
+  return out;
+}
+
+// src/tools/plan.ts
+var PLAN_ACTIONS = [
+  "init",
+  "validate",
+  "approve",
+  "link",
+  "status",
+  "next",
+  "revise"
+];
+var PlanInput = strictInput(
+  external_exports.object({
+    action: external_exports.enum(PLAN_ACTIONS).describe("What to do; see the tool description."),
+    slug: external_exports.string().optional().describe(
+      "The plan (kebab-case). Required by every action except status, which lists all plans without it."
+    ),
+    title: external_exports.string().min(1).optional().describe("init: the plan's title."),
+    graph: external_exports.unknown().optional().describe(
+      "revise: the whole new { requirements, criteria, phases } (plan.json shape). validate: a graph to check instead of the stored one."
+    ),
+    change: external_exports.string().min(1).optional().describe("revise: what changed, one line."),
+    reason: external_exports.string().min(1).optional().describe("revise: why, one line."),
+    significant: external_exports.boolean().optional().describe(
+      "revise: the change alters a recorded decision or a public contract. Requirement and criterion changes are detected without it."
+    ),
+    user_approved: external_exports.boolean().optional().describe(
+      "approve, and a significant revise of an approved plan: true only when the user approved this in the conversation."
+    ),
+    task: external_exports.string().optional().describe("link: the plan task id, e.g. P2.T3."),
+    card: external_exports.string().optional().describe("link: the board card id (three digits)."),
+    spec: external_exports.string().optional().describe("link: the spec slug."),
+    pr: external_exports.string().optional().describe("link: the pull request URL.")
+  }),
+  (keys) => `plan does not take ${keyList(keys)}.`
+);
+function buildPlanTool(env2) {
+  return defineTool({
+    name: "plan",
+    description: "Implementation plans for large features under .marvin/plan/<slug>/ (ADR-0063), driven by the plan-* commands. init creates a draft plan.json; revise replaces its requirements, criteria and phases, bumps the version and logs the change (a significant change to an approved plan needs user_approved); validate checks traceability (requirement \u2192 criterion \u2192 task), dependencies and phase exits; approve validates, sets version 1.0 and keeps the approved copy; link attaches a board card, spec or pull request to a plan task; status shows progress derived from the board and the spec corpus (all plans without a slug); next lists the tasks ready to start, with what each owns. Never writes plan.md, code or cards, and never commits.",
+    inputSchema: PlanInput,
+    handler: (input) => Promise.resolve(planRun(env2, input))
+  });
+}
+function reply(text, structured) {
+  return {
+    content: [{ type: "text", text }],
+    ...structured ? { structuredContent: structured } : {}
+  };
+}
+function fail2(message) {
+  return { content: [{ type: "text", text: message }], isError: true };
+}
+function nowIso() {
+  return (/* @__PURE__ */ new Date()).toISOString();
+}
+function today() {
+  return nowIso().slice(0, 10);
+}
+function requireSlug(input) {
+  if (!input.slug) throw new PlanStateError(`${input.action} needs slug.`);
+  return input.slug;
+}
+function issuesText(issues) {
+  return issues.map((i) => `- [${i.code}] ${i.message}`).join("\n");
+}
+function parseGraph(raw) {
+  const parsed = PlanGraph.safeParse(raw);
+  if (!parsed.success) {
+    const detail = parsed.error.issues.slice(0, 6).map((i) => `${i.path.join(".") || "(root)"}: ${i.message}`).join("; ");
+    throw new PlanStateError(`graph does not match the plan contract: ${detail}`);
+  }
+  return parsed.data;
+}
+function planRun(env2, input) {
+  try {
+    switch (input.action) {
+      case "init":
+        return planInit(env2, input);
+      case "validate":
+        return planValidate(env2, input);
+      case "approve":
+        return planApprove(env2, input);
+      case "link":
+        return planLink(env2, input);
+      case "status":
+        return planStatus(env2, input);
+      case "next":
+        return planNext(env2, input);
+      case "revise":
+        return planRevise(env2, input);
+    }
+  } catch (err3) {
+    if (err3 instanceof PlanStateError) return fail2(err3.message);
+    throw err3;
+  }
+}
+function planInit(env2, input) {
+  const slug = requireSlug(input);
+  if (!PlanSlug.safeParse(slug).success) {
+    return fail2(`"${slug}" is not a plan slug: use kebab-case, at most 64 characters.`);
+  }
+  if (!input.title) return fail2("init needs title.");
+  if (planExists(env2.planDir, slug)) {
+    return fail2(`plan "${slug}" already exists. Use revise to change it, or pick another slug.`);
+  }
+  const now = nowIso();
+  const plan = {
+    v: 1,
+    slug,
+    title: input.title,
+    status: "draft",
+    version: "0.1",
+    created: now,
+    updated: now,
+    requirements: [],
+    criteria: [],
+    phases: [],
+    changelog: [
+      { version: "0.1", date: today(), change: "Plan started", reason: "init", significant: false }
+    ]
+  };
+  writePlan(env2.planDir, plan);
+  return reply(
+    `Created plan "${slug}" (draft 0.1) at .marvin/plan/${slug}/plan.json. Write plan.md beside it, then record the requirements, criteria and phases with action revise.`,
+    { slug, status: plan.status, version: plan.version }
+  );
+}
+function planValidate(env2, input) {
+  const graph = input.graph !== void 0 ? parseGraph(input.graph) : readPlan(env2.planDir, requireSlug(input));
+  const issues = validatePlan(graph);
+  const subject = input.graph !== void 0 ? "The graph" : `Plan "${input.slug}"`;
+  return reply(
+    issues.length === 0 ? `${subject} is valid: every requirement is traced to a criterion and a task, dependencies are sound, and every phase exit can be met.` : `${subject} has ${issues.length} problem(s):
+${issuesText(issues)}`,
+    { valid: issues.length === 0, issues }
+  );
+}
+function planApprove(env2, input) {
+  const slug = requireSlug(input);
+  const plan = readPlan(env2.planDir, slug);
+  if (plan.status !== "draft")
+    return fail2(`plan "${slug}" is already ${plan.status} (version ${plan.version}).`);
+  if (input.user_approved !== true) {
+    return fail2(
+      "approve needs user_approved: true, set only when the user approved the plan in the conversation."
+    );
+  }
+  const issues = validatePlan(plan);
+  if (issues.length > 0) {
+    return fail2(
+      `plan "${slug}" cannot be approved: ${issues.length} problem(s):
+${issuesText(issues)}`
+    );
+  }
+  const now = nowIso();
+  const approved = {
+    ...plan,
+    status: "approved",
+    version: "1.0",
+    updated: now,
+    approved_at: now,
+    changelog: [
+      ...plan.changelog,
+      {
+        version: "1.0",
+        date: today(),
+        change: "Plan approved",
+        reason: "user approval",
+        significant: false
+      }
+    ]
+  };
+  writePlan(env2.planDir, approved);
+  const copied = snapshotApproved(env2.planDir, slug);
+  return reply(
+    `Plan "${slug}" approved as version 1.0. Kept ${copied.join(" and ")} for the retro. Nothing was started: cards and specs come only when the user asks for them.`,
+    { slug, status: "approved", version: "1.0", copied }
+  );
+}
+function planRevise(env2, input) {
+  const slug = requireSlug(input);
+  const plan = readPlan(env2.planDir, slug);
+  if (input.graph === void 0)
+    return fail2("revise needs graph: the whole new { requirements, criteria, phases }.");
+  if (!input.change || !input.reason) return fail2("revise needs change and reason, one line each.");
+  const next = keepLinks(plan, parseGraph(input.graph));
+  const detected = significantChanges(plan, next);
+  const significant = input.significant === true || detected.length > 0;
+  if (plan.status === "approved") {
+    const issues = validatePlan(next);
+    if (issues.length > 0) {
+      return fail2(
+        `an approved plan must stay valid; the revision has ${issues.length} problem(s):
+${issuesText(issues)}`
+      );
+    }
+    if (significant && input.user_approved !== true) {
+      const why = detected.length > 0 ? detected.join("; ") : "flagged significant by the caller";
+      return fail2(
+        `this revision of the approved plan "${slug}" is significant (${why}). Ask the user, then call again with user_approved: true.`
+      );
+    }
+  }
+  const version2 = bumpMinor(plan.version);
+  const revised = {
+    ...plan,
+    ...next,
+    version: version2,
+    updated: nowIso(),
+    changelog: [
+      ...plan.changelog,
+      { version: version2, date: today(), change: input.change, reason: input.reason, significant }
+    ]
+  };
+  writePlan(env2.planDir, revised);
+  const remaining = plan.status === "draft" ? validatePlan(revised) : [];
+  const tail = remaining.length > 0 ? `
+Still to fix before approval (${remaining.length}):
+${issuesText(remaining)}` : "";
+  return reply(
+    `Plan "${slug}" revised to ${version2}${significant ? " (significant)" : ""}.${tail}`,
+    { slug, version: version2, significant, detected, issues: remaining }
+  );
+}
+function planLink(env2, input) {
+  const slug = requireSlug(input);
+  if (!input.task) return fail2("link needs task, e.g. P2.T3.");
+  if (input.card === void 0 && input.spec === void 0 && input.pr === void 0) {
+    return fail2("link needs at least one of card, spec, pr.");
+  }
+  const plan = readPlan(env2.planDir, slug);
+  if (plan.status !== "approved")
+    return fail2(`plan "${slug}" is a draft; approve it before linking work to it.`);
+  const entry = allTasks(plan).find((t) => t.task.id === input.task);
+  if (!entry) return fail2(`plan "${slug}" has no task ${input.task}.`);
+  const patch = PlanTaskLinks.safeParse({
+    ...input.card !== void 0 ? { card: input.card } : {},
+    ...input.spec !== void 0 ? { spec: input.spec } : {},
+    ...input.pr !== void 0 ? { pr: input.pr } : {}
+  });
+  if (!patch.success) return fail2(`link: ${patch.error.issues[0]?.message}`);
+  if (patch.data.card) {
+    const { config: config2 } = loadConfig(env2.configPath, env2.projectDir);
+    const onBoard = readAllTasks(env2.tasksDir, config2).tasks.some(
+      (t) => t.frontmatter.id === patch.data.card
+    );
+    if (!onBoard && !inArchive(env2.tasksDir, patch.data.card)) {
+      return fail2(`card ${patch.data.card} is not on the board.`);
+    }
+  }
+  for (const other of allTasks(plan)) {
+    if (other.task.id === input.task) continue;
+    if (patch.data.card && other.task.links.card === patch.data.card) {
+      return fail2(`card ${patch.data.card} is already linked to ${other.task.id}.`);
+    }
+    if (patch.data.spec && other.task.links.spec === patch.data.spec) {
+      return fail2(`spec ${patch.data.spec} is already linked to ${other.task.id}.`);
+    }
+  }
+  const updated = {
+    ...plan,
+    updated: nowIso(),
+    phases: plan.phases.map((p) => ({
+      ...p,
+      tasks: p.tasks.map(
+        (t) => t.id === input.task ? { ...t, links: { ...t.links, ...patch.data } } : t
+      )
+    }))
+  };
+  writePlan(env2.planDir, updated);
+  const links = allTasks(updated).find((t) => t.task.id === input.task).task.links;
+  return reply(`Linked ${input.task} of plan "${slug}": ${JSON.stringify(links)}.`, {
+    slug,
+    task: input.task,
+    links
+  });
+}
+function inArchive(tasksDir, card) {
+  const dir = archiveDir(tasksDir);
+  return existsSync(dir) && readdirSync(dir).some((f) => f.startsWith(`${card}-`) && f.endsWith(".md"));
+}
+function factsReader(env2) {
+  const { config: config2 } = loadConfig(env2.configPath, env2.projectDir);
+  const roleOf = new Map(config2.statuses.map((s) => [s.key, s.role]));
+  const cards = new Map(
+    readAllTasks(env2.tasksDir, config2).tasks.map((t) => [
+      t.frontmatter.id,
+      roleOf.get(t.frontmatter.status) ?? null
+    ])
+  );
+  const specs = new Map(
+    readSpecCorpus(resolveSpecDir(env2.projectDir, config2.spec)).records.map((r) => [
+      r.slug,
+      r.status
+    ])
+  );
+  return (task) => {
+    const card = task.links.card;
+    let cardRole = null;
+    if (card) cardRole = cards.get(card) ?? (inArchive(env2.tasksDir, card) ? "done" : null);
+    const specStatus = task.links.spec ? specs.get(task.links.spec) ?? null : null;
+    return { cardRole, specStatus };
+  };
+}
+function planStatus(env2, input) {
+  const facts = factsReader(env2);
+  if (input.slug) {
+    const progress = deriveProgress(readPlan(env2.planDir, input.slug), facts);
+    return reply(renderProgress(progress), {
+      plan: progress
+    });
+  }
+  const { plans, unreadable } = listPlans(env2.planDir);
+  if (plans.length === 0 && unreadable.length === 0) {
+    return reply("No plans yet. Start one with /marvin:plan-create.", { plans: [] });
+  }
+  const rows = plans.map((p) => deriveProgress(p, facts));
+  const lines = [
+    "| Plan | Status | Version | Stage | Tasks done | Ready |",
+    "|---|---|---|---|---|---|",
+    ...rows.map((r) => {
+      const done = r.tasks.filter((t) => t.state === "done").length;
+      return `| ${r.slug} \u2014 ${r.title} | ${r.status} | ${r.version} | ${r.stage} | ${done}/${r.tasks.length} | ${r.ready.join(", ") || "\u2014"} |`;
+    }),
+    ...unreadable.map((u) => `
+Unreadable: ${u.slug}: ${u.reason}`)
+  ];
+  return reply(lines.join("\n"), {
+    plans: rows.map((r) => summaryOf(r)),
+    unreadable
+  });
+}
+function summaryOf(r) {
+  return {
+    slug: r.slug,
+    title: r.title,
+    status: r.status,
+    version: r.version,
+    stage: r.stage,
+    done: r.tasks.filter((t) => t.state === "done").length,
+    total: r.tasks.length,
+    ready: r.ready
+  };
+}
+function planNext(env2, input) {
+  const slug = requireSlug(input);
+  const plan = readPlan(env2.planDir, slug);
+  if (plan.status !== "approved")
+    return fail2(`plan "${slug}" is a draft; nothing is ready before approval.`);
+  const progress = deriveProgress(plan, factsReader(env2));
+  if (progress.ready.length === 0) {
+    const text2 = progress.stage === "done" ? `Plan "${slug}" is done: every task is done.` : `Nothing in plan "${slug}" is ready: every open task waits on a dependency or is already in progress.
+
+${renderProgress(progress)}`;
+    return reply(text2, { slug, ready: [], stage: progress.stage });
+  }
+  const reqs = new Map(plan.requirements.map((r) => [r.id, r]));
+  const acs = new Map(plan.criteria.map((c) => [c.id, c]));
+  const briefs = progress.ready.map((id) => {
+    const { task, phase } = allTasks(plan).find((t) => t.task.id === id);
+    return {
+      task: { id: task.id, title: task.title, depends_on: task.depends_on },
+      phase: {
+        id: phase.id,
+        name: phase.name,
+        goal: phase.goal,
+        exit: phase.exit,
+        rollback: phase.rollback
+      },
+      delivers: task.delivers.map((a) => acs.get(a)).filter(Boolean),
+      serves: task.serves.map((r) => reqs.get(r)).filter(Boolean),
+      dependencies: task.depends_on.map((d) => {
+        const dep = allTasks(plan).find((t) => t.task.id === d).task;
+        return { id: d, title: dep.title, links: dep.links };
+      })
+    };
+  });
+  const first = briefs[0];
+  const text = [
+    `Ready in plan "${slug}": ${progress.ready.join(", ")}.`,
+    "",
+    `Next: ${first.task.id} \u2014 ${first.task.title}`,
+    `Phase ${first.phase.id} \u2014 ${first.phase.name}: ${first.phase.goal}`,
+    `Delivers: ${first.delivers.map((a) => `${a.id} ${a.title}`).join("; ") || "\u2014"}`,
+    `Serves: ${first.serves.map((r) => `${r.id} ${r.text}`).join("; ") || "\u2014"}`,
+    `Builds on: ${first.dependencies.map((d) => `${d.id} ${d.title}${d.links.spec ? ` (spec ${d.links.spec})` : ""}`).join("; ") || "\u2014"}`,
+    "",
+    `Read .marvin/plan/${slug}/plan.md for the design, decisions and constraints this task inherits.`
+  ].join("\n");
+  return reply(text, { slug, ready: progress.ready, briefs });
+}
+
 // src/server.ts
-var VERSION = "0.44.0";
+var VERSION = "0.46.0";
 var env = loadEnv();
 var packRoot = packRootFromMeta(import.meta.url);
 await runPackServer({
@@ -44668,7 +45462,9 @@ await runPackServer({
         // read back here, rendered by the autopilot-status widget or as Markdown.
         buildAutopilotReportTool(),
         // The bug hunter's state (ADR-0053/0054): ledger, flow map, coverage, runs, reports.
-        buildHuntTool(server, env)
+        buildHuntTool(server, env),
+        // Implementation plans for large features (ADR-0063): plan.json, shape rules, derived progress.
+        buildPlanTool(env)
       ],
       // MCP Apps `ui://` widget documents (ADR-0024). Registering these advertises
       // the `resources` capability; each is served from the committed HTML under
