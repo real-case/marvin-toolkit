@@ -336,7 +336,7 @@ rationale is folded into 0001, 0013, and 0018.
 | [0060](./docs/adr/0060-external-mcp-servers-opt-in.md) | External documentation MCP servers are opt-in | Accepted |
 | [0061](./docs/adr/0061-autopilot-children-os-sandbox.md) | Autopilot children run Bash in Claude Code's OS sandbox | Accepted |
 | [0062](./docs/adr/0062-critics-converge.md) | Critics that converge: a ledger on re-dispatch, a coverage matrix, one severity rubric | Accepted |
-| [0063](./docs/adr/0063-plan-command-family.md) | Implementation plans are a `plan-*` layer above the task pipeline | Proposed |
+| [0063](./docs/adr/0063-plan-command-family.md) | Implementation plans are a `plan-*` layer above the task pipeline | Accepted |
 
 ## Contributing
 
