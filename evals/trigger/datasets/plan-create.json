@@ -1,0 +1,199 @@
+{
+  "skill": "plan-create",
+  "target": "plan-create",
+  "note": "mock_rate encodes the IDEAL outcome so `--decider mock` demonstrates the pipeline; real deciders ignore it and measure the description. plan-create plans a feature that needs several specs and pull requests and stops at an approved plan; the near-misses are task-start (one spec, one PR), refactor-plan (behaviour-preserving steps from a findings register), task-implement and autopilot (execution), adr (one decision) and debug.",
+  "queries": [
+    {
+      "id": "pos-1",
+      "text": "plan this feature before we build it: multi-currency invoicing across billing, reports and the API",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-2",
+      "text": "спланируй реализацию экспорта отчётов в PDF, мне нужен только план",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-3",
+      "text": "break this epic into phases and tasks I can ship one PR at a time",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-4",
+      "text": "write an implementation plan for moving our auth to SSO, with requirements and acceptance criteria",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-5",
+      "text": "we need a phased rollout plan for the new notifications subsystem before anyone writes code",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-6",
+      "text": "marvin plan create: offline mode for the mobile client",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-7",
+      "text": "составь план крупной фичи с фазами и критериями приёмки",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-8",
+      "text": "this is too big for one PR, plan it out first",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-9",
+      "text": "design and plan the audit-log feature end to end, then stop for my approval",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "pos-10",
+      "text": "continue the pdf-export plan where we stopped",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "positive",
+      "mock_rate": 1
+    },
+    {
+      "id": "neg-1",
+      "text": "add a --verbose flag to the CLI",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "one small change → task-start",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-2",
+      "text": "spec out the pagination change for the users endpoint",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "one spec, one PR → task-start",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-3",
+      "text": "sequence the refactoring findings F1 and F3 into small safe steps",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "behaviour-preserving steps from a findings register → refactor-plan",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-4",
+      "text": "commit these changes",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "already written → commit",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-5",
+      "text": "implement the approved spec now",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "execution of a ready spec → task-implement",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-6",
+      "text": "record the decision to use Postgres as an ADR",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "negative",
+      "note": "one decision record → adr",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-7",
+      "text": "why does the export job time out on large files?",
+      "should_trigger": false,
+      "split": "validation",
+      "kind": "negative",
+      "note": "one failure to investigate → debug",
+      "mock_rate": 0
+    },
+    {
+      "id": "neg-8",
+      "text": "run the whole task end to end and give me a PR",
+      "should_trigger": false,
+      "split": "validation",
+      "kind": "negative",
+      "note": "autonomous delivery of one task → autopilot",
+      "mock_rate": 0
+    },
+    {
+      "id": "cmp-win-1",
+      "text": "plan the billing v2 feature: it will take several specs and PRs",
+      "should_trigger": true,
+      "split": "train",
+      "kind": "competition",
+      "winner": "plan-create",
+      "note": "several specs and PRs → a plan above task-start",
+      "mock_rate": 1
+    },
+    {
+      "id": "cmp-win-2",
+      "text": "make a refactoring-heavy implementation plan for splitting the monolith's orders module into a new service with its own data model",
+      "should_trigger": true,
+      "split": "validation",
+      "kind": "competition",
+      "winner": "plan-create",
+      "note": "a new service and data model is a feature plan, not behaviour-preserving refactoring → beats refactor-plan",
+      "mock_rate": 1
+    },
+    {
+      "id": "cmp-lose-1",
+      "text": "start a task to add rate limiting to the login endpoint",
+      "should_trigger": false,
+      "split": "train",
+      "kind": "competition",
+      "winner": "task-start",
+      "note": "fits one PR → task-start wins",
+      "mock_rate": 0
+    },
+    {
+      "id": "cmp-lose-2",
+      "text": "turn the smells register into an ordered refactoring plan",
+      "should_trigger": false,
+      "split": "validation",
+      "kind": "competition",
+      "winner": "refactor-plan",
+      "note": "findings register to small steps → refactor-plan wins",
+      "mock_rate": 0
+    }
+  ]
+}

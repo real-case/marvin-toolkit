@@ -226,6 +226,14 @@ export const PROMPTS: PromptDef[] = [
     skill: "adr-sync",
   },
 
+  // ── plan (implementation plans above the task pipeline, ADR-0063) ───
+  {
+    name: "plan-create",
+    description:
+      "Create an implementation plan for a large feature that needs several specs and PRs — scout the code, ask only what it cannot answer, compare options, challenge hard-to-reverse decisions, write a phased plan whose every task is one spec and one PR, and review it. Stops at an approved plan under .marvin/plan/<slug>/; starts no work.",
+    skill: "plan-create",
+  },
+
   // ── task (taskmaster spec pipeline) ──────────────────────────────────
   {
     name: "task-start",

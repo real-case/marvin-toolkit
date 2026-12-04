@@ -6,6 +6,24 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+## [0.47.0] — 2026-12-04
+
+### Added
+
+- **`/marvin:plan-create`, the first command of the `plan-*` group**
+  ([ADR-0063](../../docs/adr/0063-plan-command-family.md)). It takes a feature that needs several
+  specs and pull requests to an approved plan under `.marvin/plan/<slug>/`, and stops there:
+  nothing is started, and board cards are created only when you ask. On the way it reads the
+  code before asking anything, asks only what the code cannot answer, compares two or three
+  options that differ in kind, and writes phases whose every task is one future spec and one
+  pull request. The `plan` tool refuses a plan that does not trace every requirement to a
+  criterion and a task. Two new read-only agents on Opus check the work. `marvin-plan-challenger`
+  argues against each decision that is hard to reverse before the plan is written.
+  `marvin-plan-critic` reviews the finished plan in at most three passes, with the ledger, delta
+  review and severity rubric the spec and diff critics use (ADR-0062). The plan is written in
+  English and is self-contained, so it can be carried out with marvin, by hand, or with another
+  tool. `/marvin:help` lists the new `plan` group.
+
 ## [0.46.0] — 2026-12-04
 
 ### Added

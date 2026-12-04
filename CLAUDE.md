@@ -47,7 +47,7 @@ plugins/marvin/
 ├── pipeline/                         # autopilot assets read by marvin-pipe (roles, schemas, per-child hooks)
 └── mcp/server/
     ├── src/server.ts                 # entry: registers prompts + tools + widget resources
-    ├── src/prompts/index.ts          # 64 prompt entries
+    ├── src/prompts/index.ts          # 65 prompt entries
     ├── src/tools/                    # 18 MCP tools
     ├── src/pipeline/                 # autopilot engine
     └── dist/server.js, dist/marvin-pipe.js  # COMMITTED build artefacts (verify-dist checks both)
@@ -69,6 +69,7 @@ Commands are `/marvin:<group>-<command>`; singletons stay bare. Groups:
 | _(bare)_ | core dev tools | `/marvin:onboard`, `/marvin:commit`, `/marvin:debug`, `/marvin:adr`, `/marvin:changelog`, `/marvin:readme`, `/marvin:migration-plan`, `/marvin:explain`, `/marvin:docs-search`, `/marvin:handoff`, `/marvin:dashboard`, `/marvin:reports`, `/marvin:report-export`, `/marvin:widget-preview`, `/marvin:autopilot` |
 | `adr-*` | ADR lifecycle around the bare `/marvin:adr` create (ADR-0027; accept/supersede/sync are human-run via `disable-model-invocation`) | `/marvin:adr-review`, `/marvin:adr-accept`, `/marvin:adr-audit`, `/marvin:adr-coverage`, `/marvin:adr-supersede`, `/marvin:adr-sync` |
 | `pr-*` | core PR ops (full PR lifecycle) | `/marvin:pr-create`, `/marvin:pr-review`, `/marvin:pr-resolve`, `/marvin:pr-merge` |
+| `plan-*` | implementation plans for large features, a layer above `task-*` (ADR-0063); creating a plan starts no work | `/marvin:plan-create` |
 | `task-*` | spec pipeline (taskmaster) | `/marvin:task-start`, `/marvin:task-implement`, `/marvin:task-verify`, `/marvin:task-deliver`, `/marvin:task-summary`, `/marvin:task-metrics`, `/marvin:task-audit` |
 | `sec-*` | security scanners | `/marvin:sec-scan`, `/marvin:sec-secrets`, `/marvin:sec-deps`, `/marvin:sec-gate`, `/marvin:sec-threat-model`, `/marvin:sec-iac`, `/marvin:sec-ci`, `/marvin:sec-fix`, `/marvin:sec-compliance`, `/marvin:sec-pentest`, `/marvin:sec-report` |
 | `refactor-*` | code-health family, read → plan → apply (ADR-0029) | `/marvin:refactor-audit`, `/marvin:refactor-smells`, `/marvin:refactor-plan`, `/marvin:refactor-apply` |

@@ -121,6 +121,17 @@ These commands cover the pull request from open to merge.
 | `/marvin:pr-resolve` | Work through unresolved review threads — plan, fix, push, then reply to and resolve each. | `marvin resolve PR 51`, `address the review comments on #51`, `fix the PR feedback` |
 | `/marvin:pr-merge` | Merge a PR, then check out the base branch and pull. | `marvin merge PR 51`, `land this PR`, `merge it and pull the base` |
 
+## Implementation plans — `plan-*`
+
+A plan holds what several specs and pull requests share for a large feature: requirements,
+decisions, phases and tasks, each task sized to one spec and one PR. The plan lives under
+`.marvin/plan/<slug>/`, and the `plan` tool derives its progress from the board and the spec
+corpus ([ADR-0063](./adr/0063-plan-command-family.md)).
+
+| Command | What it does | Say it in chat |
+|---------|--------------|----------------|
+| `/marvin:plan-create` | Plan a feature that needs several specs and PRs: scout the code, ask only what it cannot answer, compare options, have `marvin-plan-challenger` argue against hard-to-reverse decisions, write phases of one-PR tasks, and review the plan with `marvin-plan-critic`. Stops at an approved plan; cards are created only on request, and no work starts. | `marvin plan this feature`, `make an implementation plan`, `break this epic into phases` |
+
 ## Spec-driven task pipeline — `task-*`
 
 These commands separate the human decisions in a spec from the automated execution that
@@ -294,7 +305,7 @@ but they are not typed as slash commands.
 
 ## Agents
 
-Fourteen Claude Code subagents load on install and are invoked through the Task tool or by the
+Sixteen Claude Code subagents load on install and are invoked through the Task tool or by the
 pipeline.
 
 | Agent | Role |
@@ -313,6 +324,8 @@ pipeline.
 | `marvin-hunt-hunter` | Hunts one hotspot batch for defects and returns claims, read-only. |
 | `marvin-hunt-skeptic` | Tries to disprove one claim, read-only. |
 | `marvin-hunt-referee` | Rules between a claim and its rebuttal, read-only. |
+| `marvin-plan-critic` | Independent review of an implementation plan, read-only. |
+| `marvin-plan-challenger` | Argues against one hard-to-reverse plan decision, read-only. |
 
 For the install steps and the lifecycle overview, see the [README](../README.md), and for
 the contributor reference, see [CLAUDE.md](../CLAUDE.md).

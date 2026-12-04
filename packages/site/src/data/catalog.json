@@ -1,11 +1,11 @@
 {
-  "version": "0.46.0",
+  "version": "0.47.0",
   "counts": {
-    "prompts": 64,
+    "prompts": 65,
     "tools": 18,
-    "agents": 14,
+    "agents": 16,
     "widgets": 10,
-    "version": "0.46.0",
+    "version": "0.47.0",
     "license": "MIT"
   },
   "groups": [
@@ -23,6 +23,11 @@
       "key": "pr",
       "blurb": "Pull-request lifecycle — create, review, resolve, merge",
       "count": 4
+    },
+    {
+      "key": "plan",
+      "blurb": "Implementation plans for large features — plan, then deliver slice by slice",
+      "count": 1
     },
     {
       "key": "task",
@@ -409,6 +414,19 @@
         "marvin, regenerate the ADR summary"
       ],
       "human": true
+    },
+    {
+      "name": "plan-create",
+      "group": "plan",
+      "blurb": "Plan a large feature, stop at approval",
+      "description": "Plan a feature that needs several specs and PRs: scout the code, ask what it cannot answer, compare options, challenge hard-to-reverse decisions, write phases of one-PR tasks and review the plan. Stops at an approved plan under .marvin/plan/; starts no work.",
+      "phrases": [
+        "marvin, plan this feature before we build it",
+        "marvin, make an implementation plan for the billing rewrite",
+        "marvin, break this epic into phases"
+      ],
+      "example": "/marvin:plan-create export reports to PDF",
+      "human": false
     },
     {
       "name": "task-start",
