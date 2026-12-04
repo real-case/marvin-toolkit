@@ -138,8 +138,13 @@ carry a minor version bump; step 1 changes documentation only:
 1. This ADR, as Proposed.
 2. The `plan` tool, the `plan.json` contract, the storage under `.marvin/plan/`, and tests.
 3. `plan-create`: the skill, the command wrapper, the prompt entry, the plan template, the
-   question bank, the two agents and the trigger dataset. The ADR moves to Accepted here.
-4. `plan-next` and `plan-status`, and the plan-brief intake in `task-start`.
+   question bank, the two agents and the trigger dataset. The same pull request registers the
+   `plan` group in `/marvin:help`: `plan` in `GROUP_PREFIXES` and `GROUP_ORDER`
+   (`lib/state.ts`), a blurb in `GROUP_BLURBS` and a synopsis per command in `COMMAND_PROMPTS`
+   (`help-content.ts`), and the group in the command reference. Without the prefix, `groupOf`
+   files `plan-create` under `core`. The ADR moves to Accepted here.
+4. `plan-next` and `plan-status`, each with its `help` synopsis, and the plan-brief intake in
+   `task-start`.
 5. `plan-retro`, and a `plan` section in the dashboard.
 
 ## Consequences
