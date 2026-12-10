@@ -86,7 +86,10 @@ start or the CLI cannot honour it.**
    - `allow_write` (default empty): further paths, such as another package manager's cache;
    - `deny_read` (default the list above);
    - `weaker_nested` (default `false`): bubblewrap inside an unprivileged container, which Claude
-     Code calls weaker isolation and which only a container host that cannot do better needs.
+     Code calls weaker isolation and which only a container host that cannot do better needs;
+   - `macos_trustd` (default `false`): macOS only, Claude Code's `enableWeakerNetworkIsolation`,
+     the mach-lookup of `com.apple.trustd.agent` that Go's TLS verification needs (`gh` fails
+     with `x509: OSStatus -26276` without it). Weaker isolation: trustd can be a way out.
    An entry the schema refuses resets the subtree, and the pipeline already refuses to start on
    a reset subtree. Refused domains: a bare `*`, a wildcard over a top-level domain (`*.com`), a
    URL. Refused write paths: relative ones, `/`, `~`, a whole home (`/root`, `/home/<user>`,

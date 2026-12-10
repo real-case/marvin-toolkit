@@ -34,6 +34,7 @@ export interface ChildSandboxConfig {
   allow_write: string[];
   deny_read: string[];
   weaker_nested: boolean;
+  macos_trustd: boolean;
 }
 
 export const DEFAULT_ALLOWED_DOMAINS = [
@@ -200,6 +201,9 @@ export function childSandboxSettings(
     autoAllowBashIfSandboxed: false,
     excludedCommands: [],
     ...(config.weaker_nested ? { enableWeakerNestedSandbox: true } : {}),
+    // Seatbelt blocks com.apple.trustd.agent, and Go on macOS verifies TLS only through it
+    // (SSL_CERT_FILE is ignored there), so gh fails with x509 OSStatus -26276 without this.
+    ...(config.macos_trustd ? { enableWeakerNetworkIsolation: true } : {}),
     network: { allowedDomains: [...config.allowed_domains] },
     filesystem: { allowWrite, denyWrite: git.deny, denyRead },
   };

@@ -29712,7 +29712,9 @@ var PipelineConfig = external_exports.object({
     /** Paths a child may not read: credentials and keys in the home directory. */
     deny_read: listOf("deny_read", readPathProblem).default([...DEFAULT_DENY_READ]),
     /** Linux only: bubblewrap inside an unprivileged container (weaker isolation). */
-    weaker_nested: external_exports.boolean().default(false)
+    weaker_nested: external_exports.boolean().default(false),
+    /** macOS only: lets Go tools such as gh reach trustd to verify TLS (weaker isolation). */
+    macos_trustd: external_exports.boolean().default(false)
   }).default({})
 });
 var Config = external_exports.object({

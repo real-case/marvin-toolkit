@@ -575,6 +575,7 @@ const PIPELINE_DEFAULTS = {
       "~/.claude.json",
     ],
     weaker_nested: false,
+    macos_trustd: false,
   },
 };
 

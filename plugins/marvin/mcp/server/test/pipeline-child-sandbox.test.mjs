@@ -20,6 +20,7 @@ const block = (over = {}) => ({
   allow_write: [],
   deny_read: ["~/.ssh"],
   weaker_nested: false,
+  macos_trustd: false,
   ...over,
 });
 const extras = (over = {}) => ({
@@ -40,6 +41,20 @@ test("the settings block fails closed: no fallback, no escape hatch, no auto-all
   assert.equal("enableWeakerNestedSandbox" in s, false);
   assert.equal(
     childSandboxSettings(block({ weaker_nested: true }), extras()).enableWeakerNestedSandbox,
+    true,
+  );
+});
+
+test("macos_trustd opens trustd for Go TLS only when asked, and defaults off", () => {
+  assert.equal("enableWeakerNetworkIsolation" in childSandboxSettings(block(), extras()), false);
+  assert.equal(
+    childSandboxSettings(block({ macos_trustd: true }), extras()).enableWeakerNetworkIsolation,
+    true,
+  );
+  assert.equal(Config.parse({}).pipeline.child_sandbox.macos_trustd, false);
+  assert.equal(
+    Config.parse({ pipeline: { child_sandbox: { macos_trustd: true } } }).pipeline.child_sandbox
+      .macos_trustd,
     true,
   );
 });
