@@ -6,6 +6,15 @@ follows semver independently of the surrounding marketplace.
 
 ## [Unreleased]
 
+### Added
+
+- **`pipeline.child_sandbox.macos_trustd`** (default `false`), macOS only. It sets Claude Code's
+  `enableWeakerNetworkIsolation` in a child's sandbox, which opens `com.apple.trustd.agent`.
+  Go programs such as `gh` verify TLS only through trustd on macOS and ignore `SSL_CERT_FILE`, so
+  without it a sandboxed executor's `gh api` fails with `x509: OSStatus -26276` and the run halts
+  at the PR step. It weakens isolation (trustd is a possible way out) and applies to the children
+  only.
+
 ## [0.49.0] — 2026-12-04
 
 ### Added

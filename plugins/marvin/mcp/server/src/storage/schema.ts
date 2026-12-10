@@ -411,6 +411,8 @@ export const PipelineConfig = z.object({
       deny_read: listOf("deny_read", readPathProblem).default([...DEFAULT_DENY_READ]),
       /** Linux only: bubblewrap inside an unprivileged container (weaker isolation). */
       weaker_nested: z.boolean().default(false),
+      /** macOS only: lets Go tools such as gh reach trustd to verify TLS (weaker isolation). */
+      macos_trustd: z.boolean().default(false),
     })
     .default({}),
 });
